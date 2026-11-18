@@ -7,6 +7,7 @@ var spawns: Array = []        # [Vector3 pos, float yaw]
 var waypoints: Array[Vector3] = []
 var dummy_spots: Array = []   # [Vector3 pos, float yaw, String mode ("normal", "spin", "duck")]
 var pickups: Array[Pickup] = []
+var pads: Array = []          # [Vector3 pos, Vector3 velocity, Vector2 size]
 var _body: StaticBody3D
 var level_name := "Untitled"
 var file_path := ""
@@ -73,6 +74,7 @@ func _add_box(xf: Transform3D, size: Vector3, mat: String) -> void:
 func pad(pos: Vector3, vel: Vector3, size := Vector2(2, 2)) -> void:
 	_rec(["pad", pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, size.x, size.y])
 	_add_box(Transform3D(Basis(), pos + Vector3(0, 0.05, 0)), Vector3(size.x, 0.1, size.y), "pad")
+	pads.append([pos, vel, size])
 	var p := JumpPad.new()
 	p.setup(size, vel)
 	p.position = pos
@@ -207,3 +209,13 @@ static func fnv1a(data: PackedByteArray) -> int:
 	for b in data:
 		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
 	return h
+
+
+## Every solid box of the level as [Transform3D, Vector3 size] (for the nav baker).
+func solid_boxes() -> Array:
+	var out := []
+	if _body:
+		for cs in _body.get_children():
+			if cs is CollisionShape3D and cs.shape is BoxShape3D:
+				out.append([cs.transform, (cs.shape as BoxShape3D).size])
+	return out

@@ -9,6 +9,7 @@ const BOT_NAMES := ["Pixel", "Texel", "Dither", "Raster", "Blit", "Palette",
 	"Scanline", "Bitmap", "Sprite", "Quad", "Voxel", "Nibble"]
 
 var level: LevelBuilder
+var nav: NavGraph            # null if the level has no baked .nav file
 var effects: Effects
 var hud: Hud
 var studio: FeelStudio
@@ -36,6 +37,17 @@ func _ready() -> void:
 	effects = Effects.new()
 	effects.name = "Effects"
 	add_child(effects)
+	nav = NavGraph.load_for_level(level.file_path)
+
+	var bake_arg := _arg_value("--bake-nav")
+	if bake_arg != "":
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var baker := NavBaker.new()
+		baker.name = "NavBaker"
+		add_child(baker)
+		baker.bake(level, level.file_path)
+		return
 
 	hud = Hud.new()
 	add_child(hud)
@@ -64,16 +76,27 @@ func _ready() -> void:
 		add_child(shot)
 
 
-## The level to load: `-- --level path` on the command line, else the default arena.
-static func level_path() -> String:
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--level="):
-			return a.substr(8)
+## Value of a user argument given as `--name value` or `--name=value` ("" if missing).
+static func _arg_value(arg_name: String) -> String:
 	var args := OS.get_cmdline_user_args()
-	var i := args.find("--level")
-	if i >= 0 and i + 1 < args.size():
-		return args[i + 1]
-	return "res://levels/arena_01.level"
+	for k in args.size():
+		if args[k].begins_with(arg_name + "="):
+			return args[k].substr(arg_name.length() + 1)
+		if args[k] == arg_name and k + 1 < args.size():
+			return args[k + 1]
+	return ""
+
+
+## The level to load: `-- --level path` (or `--bake-nav path`) on the command line, else the default arena.
+static func level_path() -> String:
+	var p := _arg_value("--level")
+	if p == "":
+		p = _arg_value("--bake-nav")
+	if p == "":
+		return "res://levels/arena_01.level"
+	if p.is_relative_path() and not p.begins_with("res://"):
+		p = "res://" + p
+	return p
 
 
 func _on_tuning(key: String) -> void:
@@ -356,3 +379,4 @@ func _exit_tree() -> void:
 		for f in fighters:
 			if is_instance_valid(f) and not f.is_dummy:
 				print("[soak] %s frags=%d deaths=%d weapon=%s" % [f.display_name, f.frags, f.deaths, f.weapon])
+		print("[soak] nav: ", BotController.stats)

@@ -1,7 +1,9 @@
 class_name BotController
 extends Node
-## Simple deathmatch bot. Sees only targets whose paper plane is not edge-on to it
-## (same rule as the player's eyes), wanders between waypoints, strafes, jumps when blocked.
+## Deathmatch bot. Sees only targets whose paper plane is not edge-on to it (same rule as the
+## player's eyes). With a baked nav graph (levels/<name>.nav) it runs the parkour routes: walks,
+## jumps gaps, duck-jumps through windows and onto high steps, takes jump pads, and goes for
+## pickups it needs. Without one it wanders between waypoints and jumps when blocked.
 
 var fighter: Fighter
 var target: Fighter
@@ -20,6 +22,15 @@ var _stuck_t := 0.0
 var _last_pos := Vector3.ZERO
 var _jump_hold := 0.0
 var _crouch_hold := 0.0
+# nav graph following
+var _path := PackedInt32Array()
+var _pi := 0                 # index in _path of the node we are heading to
+var _man := NavManeuver.new()
+var _leg_t := 0.0
+var _leg_limit := 4.0
+var _replan_cd := 0.0
+var _chase_t := 0.0
+static var stats := {}       # soak statistics: "done:<kind>", "fail:<kind>", "max_y"
 
 
 func attach(f: Fighter) -> void:
@@ -70,7 +81,12 @@ func update_input(f: Fighter, delta: float) -> void:
 		_think = 0.25
 		_choose_target()
 
-	# --- movement goal
+	var nav: NavGraph = Game.instance.nav
+	if nav:
+		_update_nav(f, nav, delta)
+		return
+
+	# --- movement goal (no nav graph: wander between waypoints)
 	_goal_t -= delta
 	var flat_goal := Vector3(_goal.x, f.global_position.y, _goal.z)
 	if f.global_position.distance_to(flat_goal) < 1.5 or _goal_t <= 0.0:
@@ -165,6 +181,165 @@ func update_input(f: Fighter, delta: float) -> void:
 	if _crouch_hold > 0.0:
 		_crouch_hold -= delta
 		c.crouch = not f.is_on_floor()
+
+
+# =========================================================================== nav graph
+
+func _update_nav(f: Fighter, nav: NavGraph, delta: float) -> void:
+	var c := f.cmd
+	_replan_cd -= delta
+	_leg_t += delta * (0.35 if target else 1.0)   # strafing in a fight slows legs down
+	# where to go
+	if target:
+		_chase_t -= delta
+		var dist := f.global_position.distance_to(target.global_position)
+		if _chase_t <= 0.0 and dist > 14.0:
+			_chase_t = 2.0
+			_plan(f, nav, target.global_position)
+	if _pi >= _path.size():
+		_plan(f, nav, _pick_nav_goal(f, nav))
+	var dir := Vector3.ZERO
+	if _pi < _path.size():
+		var p := nav.points[_path[_pi]]
+		var d := p - f.global_position
+		var flat := Vector2(d.x, d.z).length()
+		if flat < 0.9 and d.y > -1.2 and d.y < 0.8:
+			stats["done:" + _man.kind] = stats.get("done:" + _man.kind, 0) + 1
+			stats["max_y"] = maxf(stats.get("max_y", 0.0), f.global_position.y)
+			_pi += 1
+			_start_leg(nav)
+		elif _leg_t > _leg_limit or (f.is_on_floor() and d.y > 3.5 and flat < 2.0) or f.global_position.y < p.y - 4.0:
+			var fk := "fail:" + _man.kind + (":combat" if target else "") + (":fell" if f.global_position.y < p.y - 4.0 else "")
+			stats[fk] = stats.get(fk, 0) + 1
+			_plan(f, nav, nav.points[_path[_path.size() - 1]])   # fell off or stuck: plan again from here
+		if _pi < _path.size():
+			dir = _man.move_dir(f)
+	# aim: at the target, else where we run
+	var want_yaw := f.yaw
+	var want_pitch := 0.0
+	if target:
+		var aim := _aim_at(f, target, delta)
+		want_yaw = aim.x
+		want_pitch = aim.y
+		_pick_weapon(f, f.eye_position().distance_to(target.center()))
+		_shoot(f, want_yaw, f.eye_position().distance_to(target.center()), delta)
+		# dodge: strafe on open ground when the leg is a plain walk
+		if f.is_on_floor() and _man.kind == "walk" and f.global_position.distance_to(target.global_position) < 20.0:
+			_strafe_t -= delta
+			if _strafe_t <= 0.0:
+				_strafe_t = _rng.randf_range(0.4, 1.2)
+				_strafe = -_strafe if _rng.randf() < 0.7 else _strafe
+			var to := target.global_position - f.global_position
+			var side := Vector3(to.x, 0, to.z).normalized().cross(Vector3.UP)
+			dir = (dir * 0.6 + side * _strafe).normalized()
+	elif dir != Vector3.ZERO:
+		want_yaw = atan2(-dir.x, -dir.z)
+	_grenades(f, delta)
+	if _grenade_hold > 0.0:
+		want_pitch += deg_to_rad(12.0)
+	var k := 1.0 - exp(-Tuning.f("bots.aim_speed") * delta)
+	f.yaw += wrapf(want_yaw - f.yaw, -PI, PI) * k
+	f.pitch = lerpf(f.pitch, clampf(want_pitch, -1.4, 1.4), k)
+	c.yaw = f.yaw
+	c.pitch = f.pitch
+	_man.drive(f, dir, delta)
+
+
+func _plan(f: Fighter, nav: NavGraph, goal: Vector3) -> void:
+	if _replan_cd > 0.0 and _pi < _path.size():
+		return
+	_replan_cd = 0.5
+	var s := nav.nearest(f.global_position)
+	var g := nav.nearest(goal, 40.0)
+	_path = nav.find_path(s, g)
+	_pi = 0
+	_start_leg(nav)
+
+
+func _start_leg(nav: NavGraph) -> void:
+	_leg_t = 0.0
+	if _pi >= _path.size():
+		return
+	var kind := "walk"
+	_leg_limit = 4.0
+	if _pi > 0:
+		var a := _path[_pi - 1]
+		for l in nav.links[a]:
+			if l[0] == _path[_pi]:
+				kind = l[1]
+				_leg_limit = 1.5 + l[2] * 2.0
+				break
+	_man.start("walk" if kind == "pad" or kind == "drop" else kind, nav.points[_path[_pi]])
+
+
+## Where to go: health when hurt, weapons it lacks, else somewhere random (high places now and then).
+func _pick_nav_goal(f: Fighter, nav: NavGraph) -> Vector3:
+	var best: Pickup = null
+	var best_d := INF
+	for p in Game.instance.level.pickups:
+		if not p.available():
+			continue
+		var want := false
+		if p.kind == "health":
+			want = f.health < Tuning.f("char.max_health") * 0.6
+		elif p.kind.begins_with("weapon:"):
+			want = not f.has_weapon(p.kind.substr(7))
+		elif p.kind == "grenade":
+			want = f.grenades < 1
+		var d := f.global_position.distance_to(p.global_position)
+		if want and d < best_d:
+			best_d = d
+			best = p
+	if best and _rng.randf() < 0.8:
+		return best.global_position
+	var i := _rng.randi() % nav.points.size()
+	if _rng.randf() < 0.35:
+		for k in 8:
+			var j := _rng.randi() % nav.points.size()
+			if nav.points[j].y > 3.0:
+				i = j
+				break
+	return nav.points[i]
+
+
+## Returns (yaw, pitch) to aim at the target, with the bot's aim error.
+func _aim_at(f: Fighter, t: Fighter, delta: float) -> Vector2:
+	var tp := t.center() + Vector3(0, 0.25, 0)
+	var to := tp - f.eye_position()
+	_aim_err_t -= delta
+	if _aim_err_t <= 0.0:
+		_aim_err_t = _rng.randf_range(0.3, 0.8)
+		var e := Tuning.f("bots.aim_error")
+		_aim_err = Vector2(_rng.randf_range(-e, e), _rng.randf_range(-e, e))
+	return Vector2(atan2(-to.x, -to.z) + deg_to_rad(_aim_err.x),
+		atan2(to.y, Vector2(to.x, to.z).length()) + deg_to_rad(_aim_err.y))
+
+
+func _shoot(f: Fighter, want_yaw: float, dist: float, delta: float) -> void:
+	var c := f.cmd
+	_reaction -= delta
+	var yaw_err := absf(wrapf(want_yaw - f.yaw, -PI, PI))
+	if _reaction <= 0.0 and yaw_err < deg_to_rad(8.0):
+		if Tuning.b(f.weapon + ".auto"):
+			c.fire = true
+		else:
+			_fire_toggle = not _fire_toggle
+			c.fire_pressed = _fire_toggle
+		if f.weapon == "sniper":
+			c.alt = true
+			if not f.zoomed:
+				c.alt_pressed = true
+	if Tuning.b("bots.use_grenades") and f.grenades > 0 and _grenade_hold <= 0.0 \
+			and dist > 8.0 and dist < 25.0 and _rng.randf() < 0.004:
+		_grenade_hold = 0.35
+
+
+func _grenades(f: Fighter, delta: float) -> void:
+	if _grenade_hold > 0.0:
+		_grenade_hold -= delta
+		f.cmd.grenade = _grenade_hold > 0.0
+	else:
+		f.cmd.grenade = false
 
 
 func _choose_target() -> void:

@@ -27,8 +27,8 @@ func _physics_process(_delta: float) -> void:
 func _on_body(body: Node) -> void:
 	if not body is Fighter:
 		return
-	var now := Time.get_ticks_msec()
+	var now := Engine.get_physics_frames()   # physics frames, not wall time (the nav bake runs faster than real time)
 	if _cd.get(body.get_instance_id(), 0) > now:
 		return
-	_cd[body.get_instance_id()] = now + 400
+	_cd[body.get_instance_id()] = now + int(0.4 * Engine.physics_ticks_per_second)
 	(body as Fighter).launch(launch_velocity)
