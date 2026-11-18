@@ -11,7 +11,15 @@ var _next2d := 0
 var _rng := RandomNumberGenerator.new()
 
 
+## Test and dev runs are silent: --mute, or any automated mode.
+const SILENT_ARGS := ["--mute", "--autoshot", "--soak", "--net-bot", "--net-shots", "--bake-nav"]
+
+
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		for s in SILENT_ARGS:
+			if a == s or a.begins_with(s + "="):
+				AudioServer.set_bus_mute(0, true)
 	_rng.randomize()
 	_build()
 	for k in 24:
