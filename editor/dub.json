@@ -1,0 +1,13 @@
+{
+    "name": "paper_editor",
+    "description": "The level editor of Paper Arena: three orthographic views, a property panel, nav overlay and play.",
+    "license": "proprietary",
+    "targetType": "executable",
+    "targetName": "paper_editor",
+    "sourcePaths": ["source", "../common/source"],
+    "importPaths": ["source", "../common/source"],
+    "dependencies": {
+        "parin": "*",
+        "parin_kit": {"path": "../../parin_kit"}
+    }
+}
