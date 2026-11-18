@@ -122,6 +122,8 @@ func _build() -> void:
 	_streams["shot_shotgun"] = _mix([_noise(0.32, 0.25, 0.5), _sweep(120, 40, 0.25, 0.6, false)])
 	_streams["shot_sniper"] = _mix([_noise(0.5, 0.35, 0.45), _sweep(1100, 50, 0.35, 0.45, true)])
 	_streams["shot_rocket"] = _mix([_noise(0.45, 0.25, 0.5), _sweep(160, 70, 0.4, 0.45, false)])
+	_streams["shot_crossbow"] = _mix([_sweep(900, 220, 0.16, 0.45, true), _noise(0.08, 0.6, 0.2)])
+	_streams["bolt_hit"] = _mix([_sweep(260, 90, 0.08, 0.5, true), _noise(0.05, 0.4, 0.3)])
 	_streams["explosion"] = _mix([_noise(1.0, 0.08, 0.8), _sweep(70, 25, 0.9, 0.7, false)])
 	_streams["jump"] = _wav(_sweep(200, 420, 0.09, 0.18, true))
 	_streams["land"] = _wav(_noise(0.07, 0.15, 0.4))

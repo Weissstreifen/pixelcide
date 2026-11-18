@@ -1,14 +1,25 @@
 class_name Weapons
 ## Static weapon info + spread pattern generation. All stats live in Tuning ("<id>.<stat>").
 
-const IDS := ["pistol", "mg", "shotgun", "sniper", "rocket"]
-const NAMES := {"pistol": "Pistol", "mg": "Machine Gun", "shotgun": "Shotgun", "sniper": "Sniper", "rocket": "Rocket Launcher"}
-const SOUND := {"pistol": "shot_pistol", "mg": "shot_mg", "shotgun": "shot_shotgun", "sniper": "shot_sniper", "rocket": "shot_rocket"}
+const IDS := ["pistol", "mg", "shotgun", "sniper", "rocket", "crossbow"]
+const NAMES := {"pistol": "Pistol", "mg": "Machine Gun", "shotgun": "Shotgun", "sniper": "Sniper",
+	"rocket": "Rocket Launcher", "crossbow": "Crossbow"}
+const SOUND := {"pistol": "shot_pistol", "mg": "shot_mg", "shotgun": "shot_shotgun", "sniper": "shot_sniper",
+	"rocket": "shot_rocket", "crossbow": "shot_crossbow"}
 
 
 ## Weapons that fire a projectile instead of a hitscan shot.
 static func is_projectile(id: String) -> bool:
-	return id == "rocket"
+	return id == "rocket" or id == "crossbow"
+
+
+## Weapons that zoom on right mouse.
+static func can_zoom(id: String) -> bool:
+	return id == "sniper" or id == "crossbow"
+
+
+static func zoom_fov(id: String) -> float:
+	return Tuning.f("crossbow.zoom_fov") if id == "crossbow" else Tuning.f("sniper.zoom_fov")
 
 
 static func slot_of(id: String) -> int:

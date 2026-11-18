@@ -185,7 +185,7 @@ func _process(delta: float) -> void:
 	var speed_bonus := clampf((hs - max_speed) / max_speed, 0.0, 1.0) * Tuning.f("camera.speed_fov")
 	var base_fov := Tuning.f("camera.fov") + speed_bonus
 	_zoom_t = lerpf(_zoom_t, 1.0 if f.zoomed else 0.0, 1.0 - exp(-Tuning.f("sniper.zoom_speed") * delta))
-	camera.fov = lerpf(base_fov, Tuning.f("sniper.zoom_fov"), _zoom_t)
+	camera.fov = lerpf(base_fov, Weapons.zoom_fov(f.weapon), _zoom_t)
 
 
 ## First person, ducking or sliding: a stand-in body (torso leaning back + the leg tile forward to the

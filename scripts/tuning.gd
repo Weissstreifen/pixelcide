@@ -25,6 +25,7 @@ const SECTIONS := [
 	["sniper", "Sniper"],
 	["grenade", "Grenade"],
 	["rocket", "Rocket Launcher"],
+	["crossbow", "Crossbow"],
 	["blast", "Explosions"],
 	["bots", "Bots"],
 	["game", "Game"],
@@ -160,7 +161,7 @@ func _define_all() -> void:
 		"damage": 85.0, "interval": 1.3, "mag": 5, "reserve": 15, "reload": 2.4,
 		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
 		"recoil_pitch": 6.0, "recoil_yaw": 0.6, "recoil_recover": 4.0, "kick": 26.0,
-		"pellets": 1, "range": 500.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
+		"pellets": 1, "range": 500.0, "falloff_start": 50.0, "falloff_end": 150.0, "falloff_min": 0.6,
 		"head_mult": 2.0, "auto": false, "move_spread": 2.0, "air_spread": 4.0, "crouch_spread": 0.5,
 	})
 	d("sniper.unscoped_spread", 4.0, 0, 20, 0.1, "Extra spread when not zoomed (deg)")
@@ -189,6 +190,19 @@ func _define_all() -> void:
 	d("rocket.self_knockback_mult", 1.4, 0, 5, 0.05, "Self knockback multiplier (rocket jumps)")
 	d("rocket.shake", 0.5, 0, 3, 0.05, "Screen shake strength")
 	d("rocket.detonates_grenades", true, 0, 0, 0, "A rocket flying past a grenade sets it off (air combos)")
+
+	# --- Crossbow: a fast bolt with a little drop, one hit kills, one bolt per load, long reload
+	_weapon("crossbow", {
+		"damage": 120.0, "interval": 0.3, "mag": 1, "reserve": 10, "reload": 2.0,
+		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
+		"recoil_pitch": 1.5, "recoil_yaw": 0.2, "recoil_recover": 6.0, "kick": 14.0,
+		"pellets": 1, "range": 300.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
+		"head_mult": 1.0, "auto": false, "move_spread": 1.0, "air_spread": 1.0, "crouch_spread": 1.0,
+	})
+	d("crossbow.speed", 70.0, 10, 300, 1, "Bolt speed (m/s)")
+	d("crossbow.gravity", 4.0, 0, 30, 0.5, "Bolt drop (m/s^2): lead and aim a bit high at range")
+	d("crossbow.zoom_fov", 35.0, 5, 90, 1, "Zoomed FOV (right mouse)")
+	d("crossbow.stick_time", 10.0, 0, 60, 1, "Bolts stay stuck in walls this long")
 
 	# --- Grenade
 	d("grenade.count", 2, 0, 10, 1, "Grenades on spawn")

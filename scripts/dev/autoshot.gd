@@ -63,7 +63,7 @@ func _run() -> void:
 		p.cmd.fire = true
 		await _wait(0.05)
 		p.cmd.fire = false
-		await _wait(0.3)
+		await _wait(0.6)   # projectiles need a moment to fly
 		print("[autoshot] %s: damage dealt to dummies = %.1f" % [id, before - _dummy_health_sum(g)])
 	await _shot("04_range_decals")
 

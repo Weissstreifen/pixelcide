@@ -290,6 +290,8 @@ func _weapon_name(id: String) -> String:
 		return "Grenade"
 	if id == "rocket":
 		return "Rocket"
+	if id == "crossbow":
+		return "Crossbow"
 	return Weapons.NAMES.get(id, id)
 
 
@@ -461,6 +463,18 @@ func spawn_rocket(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) 
 		r.gid = net.next_grenade_id()
 		net.send_rocket(r.gid, pos, vel)
 	return r
+
+
+func spawn_bolt(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) -> Bolt:
+	var b := Bolt.new()
+	b.setup(shooter, vel)
+	b.ghost = ghost
+	add_child(b)
+	b.global_position = pos
+	if net and not ghost and shooter == player:
+		b.gid = net.next_grenade_id()
+		net.send_bolt(b.gid, pos, vel)
+	return b
 
 
 func spawn_tracer(from: Vector3, to: Vector3, weapon_id: String) -> void:

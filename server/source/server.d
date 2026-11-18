@@ -501,6 +501,10 @@ final class Server {
             r.u16(); r.vec3(); r.vec3();
             if (r.ok) relay(c, Msg.sRocket, m[1 .. r.pos]);
             break;
+        case Msg.bolt:
+            r.u16(); r.vec3(); r.vec3();
+            if (r.ok) relay(c, Msg.sBolt, m[1 .. r.pos]);
+            break;
         case Msg.pickup: {
             auto idx = r.u16();
             if (!r.ok || idx >= level.items.length || !c.alive) return;

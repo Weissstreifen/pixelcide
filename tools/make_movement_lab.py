@@ -94,6 +94,7 @@ pickup(0, 4, 0, "weapon:sniper")
 pickup(6, 0, 0, "weapon:shotgun")
 pickup(-6, 0, 0, "weapon:mg")
 pickup(0, 0, -12, "weapon:rocket")
+pickup(0, 0, 12, "weapon:crossbow")
 pickup(-11, 0, 37, "weapon:rocket")                  # at the grenade jump wall
 for x in (-3, 3):
     pickup(x, 0, 7, "grenade")

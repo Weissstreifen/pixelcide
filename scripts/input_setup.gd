@@ -15,6 +15,7 @@ const KEYS := {
 	"weapon_3": [KEY_3],
 	"weapon_4": [KEY_4],
 	"weapon_5": [KEY_5],
+	"weapon_6": [KEY_6],
 	"scores": [KEY_TAB],
 	"studio": [KEY_F1],
 	"third_person": [KEY_F2],

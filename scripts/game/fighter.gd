@@ -792,7 +792,7 @@ func _update_weapon(delta: float) -> void:
 		return
 
 	# zoom
-	if weapon == "sniper":
+	if Weapons.can_zoom(weapon):
 		if Tuning.s("sniper.scope_mode") == "toggle":
 			if cmd.alt_pressed and _reload_t <= 0.0:
 				zoomed = not zoomed
@@ -837,9 +837,12 @@ func _shoot() -> void:
 	var offsets := Weapons.pattern(weapon, spread, rng)
 	var game := Game.instance
 	if Weapons.is_projectile(weapon):
-		# rocket: leaves from just in front of the eye, flies along the aim (with spread, if any)
+		# rocket / bolt: leaves from just in front of the eye, flies along the aim (with spread, if any)
 		var rdir := Weapons.offset_dir(aim, offsets[0])
-		game.spawn_rocket(self, from + rdir * 0.35 + aim * Vector3(0.15, -0.15, 0), rdir * Tuning.f("rocket.speed"))
+		if weapon == "rocket":
+			game.spawn_rocket(self, from + rdir * 0.35 + aim * Vector3(0.15, -0.15, 0), rdir * Tuning.f("rocket.speed"))
+		else:
+			game.spawn_bolt(self, from + rdir * 0.2, rdir * Tuning.f("crossbow.speed"))
 		offsets = []
 	var ends := []   # [Vector3 end, int what (0 nothing, 1 wall, 2 fighter)] for the network
 	for off in offsets:

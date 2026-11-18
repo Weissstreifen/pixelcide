@@ -73,6 +73,7 @@ Every message starts with a `u8` type.
 | 15 | PICKUP | `u16 item` (index of the pickup line in the level file) |
 | 16 | CHAT | `str8 text` |
 | 18 | ROCKET | `u16 gid`, `vec3 pos`, `vec3 velocity` (a rocket was fired; its EXPLODE uses the same gid) |
+| 19 | BOLT | `u16 gid`, `vec3 pos`, `vec3 velocity` (a crossbow bolt was fired; its hit is a normal HIT claim) |
 | 17 | RESPAWN_ME | (empty) asks for a respawn now, e.g. after joining or when stuck dead |
 
 ### Server -> client, reliable
@@ -93,9 +94,10 @@ Every message starts with a `u8` type.
 | 41 | CHAT | `u8 from (255 server)`, `str8 text` |
 | 42 | HEALTH | `u8 id`, `f32 health` (pickups) |
 | 44 | ROCKET | `u8 shooter` + the client ROCKET body |
+| 45 | BOLT | `u8 shooter` + the client BOLT body |
 | 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
 
-Messages relayed to everyone (FIRE, GRENADE, EXPLODE, ROCKET) are not sent back to their sender.
+Messages relayed to everyone (FIRE, GRENADE, EXPLODE, ROCKET, BOLT) are not sent back to their sender.
 
 ### Unreliable
 
@@ -108,7 +110,7 @@ Messages relayed to everyone (FIRE, GRENADE, EXPLODE, ROCKET) are not sent back 
 
 `flags`: bit 0 ducked, 1 on floor, 2 sliding, 3 zoomed, 4 cooking a grenade, 5 flips on every teleport
 (receivers jump the player there instead of interpolating across the map).
-`weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void), 6 rocket.
+`weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void), 6 rocket, 7 crossbow.
 
 The server ignores STATEs whose `spawn_seq` is not the player's current one (left over from before a respawn),
 and puts in each SNAPSHOT the newest STATE of every player except the receiver. The receiver uses the `time_ms`
