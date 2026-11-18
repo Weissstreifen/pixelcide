@@ -61,6 +61,7 @@ func _define_all() -> void:
 	d("jump.velocity", 8.2, 1, 20, 0.1, "Jump take-off velocity (m/s)")
 	d("jump.air_accel", 40.0, 0, 200, 1, "Air acceleration. High + low wish cap = strafe jumping")
 	d("jump.air_wish_cap", 1.0, 0.1, 20, 0.1, "Max wish speed in air (Quake: ~0.9). Lower = more bhop-able, less direct air control")
+	d("jump.air_strafe", 1.0, 0, 30, 0.1, "Air strafe: keys accelerate you in the air up to run speed (at bhop speed they turn you). Higher = more strafing, less strafe-jump speed gain (2+ = none). 0 = pure Quake")
 	d("jump.air_control", 0.0, 0, 20, 0.1, "CPMA-style air control when only holding forward (turns velocity toward view)")
 	d("jump.buffer_time", 0.12, 0, 0.5, 0.01, "Jump press is remembered this long before landing")
 	d("jump.coyote_time", 0.1, 0, 0.5, 0.01, "Can still jump this long after walking off a ledge")

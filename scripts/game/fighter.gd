@@ -450,6 +450,7 @@ func _update_movement(delta: float) -> void:
 	else:
 		var wish_speed := max_speed * wish_len
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)
+		hv = _air_strafe(hv, wish_dir, wish_speed, max_speed, delta)
 		hv = _air_control(hv, wish_dir, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -531,6 +532,26 @@ func _air_accelerate(hv: Vector3, dir: Vector3, wish_speed: float, delta: float)
 		return hv
 	var acc := minf(Tuning.f("jump.air_accel") * wish_speed * delta, add)
 	return hv + dir * acc
+
+
+## Air strafe: in the air the pressed direction accelerates you up to run speed (A / D strafe, W / S
+## speed up or brake). It never makes you faster than run speed or than you already were, so at bunny
+## hop speed it turns your velocity toward the keys instead. Strafe jumping (_air_accelerate) still
+## adds speed above run speed. 0 = pure Quake air movement.
+func _air_strafe(hv: Vector3, dir: Vector3, wish_speed: float, max_speed: float, delta: float) -> Vector3:
+	var k := Tuning.f("jump.air_strafe")
+	if k <= 0.0 or dir == Vector3.ZERO:
+		return hv
+	var limit := maxf(hv.length(), max_speed)
+	var current := hv.dot(dir)
+	var add := wish_speed - current
+	if add <= 0.0:
+		return hv
+	var out := hv + dir * minf(k * wish_speed * delta, add)
+	var len := out.length()
+	if len > limit:
+		out *= limit / len
+	return out
 
 
 ## CPMA style: holding only forward lets you steer velocity toward the view.
