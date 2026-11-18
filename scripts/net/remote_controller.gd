@@ -68,6 +68,8 @@ func push_state(t_raw: int, seq: int, pos: Vector3, vel: Vector3, yaw: float, pi
 	else:
 		_offset += (sample - _offset) * 0.002   # drift slowly up (clock drift, route changes)
 	_jitter = lerpf(_jitter, clampf(sample - _offset, 0.0, 200.0), 0.05)
+	if not _states.is_empty() and (_states[-1].flags & 32) != (flags & 32):
+		_states.clear()   # teleported: jump there instead of sliding across the map
 	_states.append({"t": t, "pos": pos, "vel": vel, "yaw": yaw, "pitch": pitch, "flags": flags,
 		"weapon": weapon, "vis": vis})
 	while _states.size() > 40:

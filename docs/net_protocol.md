@@ -104,7 +104,8 @@ Messages relayed to everyone (FIRE, GRENADE, EXPLODE) are not sent back to their
 | 52 | PING | both | `u32 time_ms` |
 | 53 | PONG | both | `u32 time_ms` (echo of the PING) |
 
-`flags`: bit 0 ducked, 1 on floor, 2 sliding, 3 zoomed, 4 cooking a grenade.
+`flags`: bit 0 ducked, 1 on floor, 2 sliding, 3 zoomed, 4 cooking a grenade, 5 flips on every teleport
+(receivers jump the player there instead of interpolating across the map).
 `weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void).
 
 The server ignores STATEs whose `spawn_seq` is not the player's current one (left over from before a respawn),

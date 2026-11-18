@@ -238,6 +238,9 @@ static func parse(text: String) -> LevelData:
 			"sign":
 				d.objects.append({"kind": "sign", "pos": v3.call(1), "yaw": float(t[4]),
 					"text": t[5] if t.size() > 5 else ""})
+			"teleporter":
+				d.objects.append({"kind": "teleporter", "pos": v3.call(1), "name": t[4],
+					"target": t[5] if t.size() > 5 and t[5] != "-" else "", "yaw": float(t[6]) if t.size() > 6 else 0.0})
 			"model":
 				d.objects.append({"kind": "model", "file": t[1], "pos": v3.call(2), "yaw": float(t[5]),
 					"scale": float(t[6]) if t.size() > 6 else 1.0, "ghost": t.size() > 7 and t[7] == "ghost"})
@@ -301,6 +304,7 @@ func to_text() -> String:
 			"pad": out.append("pad %s %s %s %s" % [_v(o.pos), _v(o.vel), _n(o.size.x), _n(o.size.y)])
 			"dummy": out.append("dummy %s %s %s" % [_v(o.pos), _n(o.yaw), o.mode])
 			"sign": out.append('sign %s %s "%s"' % [_v(o.pos), _n(o.yaw), o.text])
+			"teleporter": out.append("teleporter %s %s %s %s" % [_v(o.pos), o.name, o.target if o.target != "" else "-", _n(o.yaw)])
 			"model": out.append("model %s %s %s %s%s" % [o.file, _v(o.pos), _n(o.yaw), _n(o.scale), " ghost" if o.ghost else ""])
 			"raw": out.append(o.line)
 	return "\n".join(out) + "\n"

@@ -359,13 +359,18 @@ void scenario(ushort port, string levelPath, string rulesPath, double loss) {
         check(r.str8() == "Bob" && r.u8() == 5, "B JOIN name/color");
     }
     auto items0 = itemsOf(b.of(Msg.items)[0]);
-    check(items0.length == 18 && items0.canFind!(x => x != 1) == false, "ITEMS on join");
+    // as many items as the level has pickup lines, all available
+    import paper.levelfile : parseLevel;
+    string lerr;
+    auto pickupCount = parseLevel(cast(const(char)[]) read(levelPath), lerr).pickupIndices().length;
+    check(items0.length == pickupCount && items0.canFind!(x => x != 1) == false,
+        format("ITEMS on join (%s, level has %s pickups)", items0.length, pickupCount));
     auto m0 = matchOf(b.of(Msg.match)[0]);
     check(m0.state == 0 && m0.winner == NONE, "MATCH on join");
     auto sb = spawnOf(b.of(Msg.spawn)[0]);
     check(sb.id == b.id && sb.seq == 1 && sb.health == maxHealth, "B first SPAWN");
     check(abs(sb.pos[1] - 0.05f) < 1e-4, "spawn y = 0.05");
-    ok("B got JOIN x2, SCORES, ITEMS (18 available), MATCH playing, SPAWN seq 1 at (%.1f %.2f %.1f) yaw %.3f",
+    ok("B got JOIN x2, SCORES, ITEMS (%s available), MATCH playing, SPAWN seq 1 at (%.1f %.2f %.1f) yaw %.3f", items0.length,
         sb.pos[0], sb.pos[1], sb.pos[2], sb.yaw);
     auto aj = expectMsg(a, 0, Msg.join, m => m[1] == b.id, 2000, "JOIN of B");
     expectMsg(a, aj, Msg.spawn, m => m[1] == b.id, 2000, "SPAWN of B");

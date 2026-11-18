@@ -271,7 +271,7 @@ func _fill_surfaces() -> void:
 
 func _fill_objects() -> void:
 	_objects.clear()
-	for k in ["spawn", "waypoint", "pad", "dummy", "sign"]:
+	for k in ["spawn", "waypoint", "pad", "teleporter", "dummy", "sign"]:
 		_objects.add_item(k.capitalize())
 		_objects.set_item_metadata(_objects.item_count - 1, k)
 	for it in ITEMS:
@@ -771,6 +771,14 @@ func place_object(w: Vector2) -> void:
 			"pad": o = {"kind": "pad", "vel": Vector3(0, 14, 0), "size": Vector2(2, 2)}
 			"dummy": o = {"kind": "dummy", "yaw": 0.0, "mode": "normal"}
 			"sign": o = {"kind": "sign", "yaw": 0.0, "text": "sign"}
+			"teleporter":
+				o = {"kind": "teleporter", "name": _free_teleporter_name(), "target": "", "yaw": 0.0}
+				# pair it with the last teleporter that has no target yet
+				for other in data.objects:
+					if other.kind == "teleporter" and other.target == "":
+						other.target = o.name
+						o.target = other.name
+						break
 	o["pos"] = center
 	_snapshot()
 	data.objects.append(o)
@@ -778,6 +786,16 @@ func place_object(w: Vector2) -> void:
 	preview.rebuild_objects()
 	_refresh_props()
 	view.queue_redraw()
+
+
+func _free_teleporter_name() -> String:
+	var n := 1
+	while true:
+		var nm := "tp%d" % n
+		if data.objects.filter(func(o: Dictionary) -> bool: return o.kind == "teleporter" and o.name == nm).is_empty():
+			return nm
+		n += 1
+	return ""
 
 
 func object_at(w: Vector2, v: EditorLayerView) -> int:
@@ -912,6 +930,30 @@ func _object_props(i: int) -> void:
 			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			le.text_submitted.connect(func(t: String) -> void: change.call(func() -> void: o.text = t))
 			_row("Text").add_child(le)
+		"teleporter":
+			var le := LineEdit.new()
+			le.text = o.name
+			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			le.text_submitted.connect(func(t: String) -> void: change.call(func() -> void:
+				for other in data.objects:   # keep links to it
+					if other.kind == "teleporter" and other.target == o.name:
+						other.target = t
+				o.name = t))
+			_row("Name").add_child(le)
+			var ob := OptionButton.new()
+			var names := ["(none)"]
+			for other in data.objects:
+				if other.kind == "teleporter" and other != o:
+					names.append(other.name)
+			for n in names:
+				ob.add_item(n)
+			ob.select(maxi(0, names.find(o.target)))
+			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.target = "" if k == 0 else names[k]))
+			_row("Goes to").add_child(ob)
+			var hint := Label.new()
+			hint.text = "Yaw = the direction you face when you arrive here"
+			hint.add_theme_color_override("font_color", Color("83769c"))
+			_props.add_child(hint)
 		"model":
 			_num(_row("Scale"), o.scale, 0.05, func(v: float) -> void: change.call(func() -> void: o.scale = v), 0.05, 20)
 			var cb := CheckBox.new()
@@ -1040,7 +1082,7 @@ func _check_models() -> void:
 		if _model_mtimes.get(m, t) != t:
 			changed = true
 		_model_mtimes[m] = t
-	if _model_mtimes.size() != _objects.item_count - 11 and _objects.item_count > 0:
+	if _model_mtimes.size() != _objects.item_count - 12 and _objects.item_count > 0:
 		_fill_objects()
 	if changed and data:
 		preview.rebuild_objects()

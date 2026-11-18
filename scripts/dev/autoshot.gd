@@ -139,6 +139,54 @@ func _run() -> void:
 	p.cmd.crouch = false
 	print("[autoshot] grenade jump apex: %.2f m, health %.0f" % [gapex - gy, p.health])
 
+	# lighthouse: walk from the range's east door over the boardwalk up onto the island
+	Tuning.set_value("camera.third_person", false)
+	p.global_position = Vector3(6.5, 0.05, 59.5)
+	p.reset_physics_interpolation()
+	p.velocity = Vector3.ZERO
+	p.yaw = deg_to_rad(-90)   # east
+	p.pitch = deg_to_rad(8)
+	p.cmd.select_slot = 0
+	await _wait(0.6)
+	await _shot("11_lighthouse_door")
+	p.cmd.move = Vector2(0, 1)
+	var walk_t := 0.0
+	while walk_t < 7.0 and p.global_position.x < 33.0:
+		await get_tree().physics_frame
+		walk_t += 1.0 / Engine.physics_ticks_per_second
+	p.cmd.move = Vector2.ZERO
+	await _wait(0.5)
+	print("[autoshot] lighthouse walk: %.1f s, at %s, on floor %s" % [walk_t, p.global_position, p.is_on_floor()])
+	p.pitch = deg_to_rad(25)
+	await _shot("12_lighthouse_island")
+	# inside: stand in the middle of the shaft, look up the spiral of ledges
+	p.global_position = Vector3(40.5, 2.05, 59.5)
+	p.reset_physics_interpolation()
+	p.velocity = Vector3.ZERO
+	p.yaw = deg_to_rad(30)
+	p.pitch = deg_to_rad(60)
+	await _wait(0.6)
+	await _shot("13_lighthouse_inside")
+	# teleporter: arena pad -> lighthouse gallery
+	p.global_position = Vector3(-30.5, 0.05, 0.5)
+	p.reset_physics_interpolation()
+	p.yaw = deg_to_rad(-90)
+	p.pitch = 0.0
+	p.cmd.move = Vector2(0, 1)
+	var tp0 := p.teleport_count
+	var tp_t := 0.0
+	while tp_t < 2.0 and p.teleport_count == tp0:
+		await get_tree().physics_frame
+		tp_t += 1.0 / Engine.physics_ticks_per_second
+	p.cmd.move = Vector2.ZERO
+	await _wait(0.8)
+	print("[autoshot] teleporter: %s after %.2f s, now at %s, on floor %s" % [
+		"teleported" if p.teleport_count != tp0 else "NOT teleported", tp_t, p.global_position, p.is_on_floor()])
+	p.yaw = deg_to_rad(-200)
+	p.pitch = deg_to_rad(-15)
+	await _wait(0.3)
+	await _shot("14_gallery")
+
 	# bots running around
 	Tuning.set_value("bots.frozen", false)
 	p.global_position = Vector3(0, 7.1, 0)

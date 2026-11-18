@@ -9,6 +9,7 @@ var waypoints: Array[Vector3] = []
 var dummy_spots: Array = []   # [Vector3 pos, float yaw, String mode ("normal", "spin", "duck")]
 var pickups: Array[Pickup] = []
 var pads: Array = []          # [Vector3 pos, Vector3 velocity, Vector2 size]
+var teleporters: Array[Teleporter] = []
 var data: LevelData
 var level_name := "Untitled"
 var file_path := ""
@@ -131,6 +132,7 @@ func build_objects() -> void:
 	dummy_spots.clear()
 	pickups.clear()
 	pads.clear()
+	teleporters.clear()
 	for o in data.objects:
 		match o.kind:
 			"spawn": spawn(o.pos, o.yaw)
@@ -140,6 +142,7 @@ func build_objects() -> void:
 			"dummy": dummy_spots.append([o.pos, deg_to_rad(o.yaw), o.mode])
 			"sign": sign_text(o.pos, o.text, o.yaw)
 			"model": model(o)
+			"teleporter": teleporter(o)
 
 
 func pad(pos: Vector3, vel: Vector3, size := Vector2(2, 2)) -> void:
@@ -169,6 +172,55 @@ func pickup(pos: Vector3, kind: String) -> void:
 	_objects_root.add_child(p)
 	pickups.append(p)
 	waypoints.append(pos)
+
+
+func teleporter(o: Dictionary) -> void:
+	var plate := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.8
+	cm.bottom_radius = 0.8
+	cm.height = 0.1
+	cm.radial_segments = 8
+	plate.mesh = cm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = Tiles.texture("teleporter")
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.emission_enabled = true
+	mat.emission = Color("29adff") * 0.35
+	plate.material_override = mat
+	plate.position = o.pos + Vector3(0, 0.05, 0)
+	_objects_root.add_child(plate)
+	# a see-through column so you spot teleporters from afar
+	var col := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.6
+	cyl.bottom_radius = 0.75
+	cyl.height = 2.2
+	cyl.radial_segments = 8
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	col.mesh = cyl
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color(0.16, 0.68, 1.0, 0.22)
+	cmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cmat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	col.material_override = cmat
+	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	col.position = o.pos + Vector3(0, 1.1, 0)
+	_objects_root.add_child(col)
+	var t := Teleporter.new()
+	t.setup(o.name, o.target, o.yaw)
+	t.position = o.pos
+	_objects_root.add_child(t)
+	teleporters.append(t)
+
+
+func teleporter_named(n: String) -> Teleporter:
+	for t in teleporters:
+		if t.pad_name == n:
+			return t
+	return null
 
 
 ## Floating text (the shooting range distances).

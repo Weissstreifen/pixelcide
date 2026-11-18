@@ -26,6 +26,7 @@ var puppet := false          # drawn from network states (RemoteController), not
 var puppet_on_floor := false
 var net_id := -1
 var _void_reported := false
+var teleport_count := 0      # goes up on every teleport (online: others snap instead of sliding)
 var controller: Node = null
 var cmd := FighterInput.new()
 
@@ -238,6 +239,19 @@ func apply_knockback(v: Vector3) -> void:
 	if v.y > 0.5:
 		_coyote = 0.0
 		_jump_cut_ready = false
+
+
+## Teleporter: jump to `pos`, face `new_yaw`, keep the horizontal speed in the new direction.
+func teleport_to(pos: Vector3, new_yaw: float) -> void:
+	var speed := Vector2(velocity.x, velocity.z).length()
+	global_position = pos
+	yaw = new_yaw
+	var fwd := Vector3(-sin(new_yaw), 0, -cos(new_yaw))
+	velocity = Vector3(fwd.x * speed, maxf(velocity.y, 0.0), fwd.z * speed)
+	teleport_count += 1
+	reset_physics_interpolation()
+	if controller and controller.has_method("on_teleport"):
+		controller.on_teleport()
 
 
 func launch(v: Vector3) -> void:

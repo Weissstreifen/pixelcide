@@ -176,6 +176,17 @@ func _draw_objects(d: LevelData) -> void:
 					draw_line(sp, sp + hv.normalized() * s, Color("ffec27"), 2.0)
 			"waypoint":
 				draw_circle(sp, maxf(3.0, zoom * 0.15), Color("83769c"))
+			"teleporter":
+				var r := maxf(6.0, zoom * 0.8)
+				draw_texture_rect(Tiles.texture("teleporter"), Rect2(sp - Vector2(r, r), Vector2(r, r) * 2), false)
+				var dir := Vector2(-sin(deg_to_rad(o.yaw)), -cos(deg_to_rad(o.yaw)))
+				draw_line(sp + dir * r, sp + dir * r * 1.6, Color("29adff"), 2.0)
+				draw_string(_font, sp + Vector2(-30, -r - 4), "%s > %s" % [o.name, o.target if o.target != "" else "-"],
+					HORIZONTAL_ALIGNMENT_CENTER, 60, 11, Color("29adff"))
+				if sel and o.target != "":
+					for other in d.objects:
+						if other.kind == "teleporter" and other.name == o.target:
+							draw_dashed_line(sp, world_to_screen(Vector2(other.pos.x, other.pos.z)), Color(0.16, 0.68, 1, 0.7), 2.0, 8.0)
 			"sign":
 				draw_string(_font, sp + Vector2(-20, 5), str(o.text), HORIZONTAL_ALIGNMENT_CENTER, 40, 12, Color("ffec27"))
 		if sel:

@@ -30,6 +30,7 @@ var _leg_t := 0.0
 var _leg_limit := 4.0
 var _replan_cd := 0.0
 var _chase_t := 0.0
+var _teleported := false
 static var stats := {}       # soak statistics: "done:<kind>", "fail:<kind>", "max_y"
 
 
@@ -55,6 +56,11 @@ func _pick_goal() -> void:
 
 func on_pickup(_kind: String) -> void:
 	pass
+
+
+## A teleporter moved us: the path continues from the exit, plan again from here.
+func on_teleport() -> void:
+	_teleported = true
 
 
 func update_input(f: Fighter, delta: float) -> void:
@@ -196,6 +202,10 @@ func _update_nav(f: Fighter, nav: NavGraph, delta: float) -> void:
 		if _chase_t <= 0.0 and dist > 14.0:
 			_chase_t = 2.0
 			_plan(f, nav, target.global_position)
+	if _teleported and _path.size() > 0:
+		_teleported = false
+		_replan_cd = 0.0
+		_plan(f, nav, nav.points[_path[_path.size() - 1]])
 	if _pi >= _path.size():
 		_plan(f, nav, _pick_nav_goal(f, nav))
 	var dir := Vector3.ZERO

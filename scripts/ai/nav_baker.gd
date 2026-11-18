@@ -92,6 +92,9 @@ func _make_points() -> void:
 	var cands: Array = []   # [pos, is_pad]
 	for p in level.pads:
 		cands.append([p[0], true])
+	for t in level.teleporters:
+		cands.append([t.global_position, false, true])   # forced: never merged away
+		cands.append([t.exit_point(), false, true])
 	for s in level.spawns:
 		cands.append([s[0], false])
 	for p in level.pickups:
@@ -118,7 +121,9 @@ func _make_points() -> void:
 			for j in nz:
 				var u := 0.0 if nx == 1 else (float(i) / (nx - 1) - 0.5) * w
 				var v := 0.0 if nz == 1 else (float(j) / (nz - 1) - 0.5) * d
-				cands.append([top + ax * u + az * v, false])
+				var pt := top + ax * u + az * v
+				# if it doesn't fit (a post, a wall corner), try closer to the middle of the surface
+				cands.append([pt, false, false, [pt.lerp(top, 0.5), top]])
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = Fighter.RADIUS
 	var h := 16 * Tuning.f("char.pixel_size")
@@ -128,23 +133,29 @@ func _make_points() -> void:
 	q.collision_mask = Fighter.LAYER_WORLD
 	var next_id := 1
 	for c in cands:
-		var p: Vector3 = c[0]
-		# drop onto the surface below
-		var ray := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.6, p + Vector3.DOWN * 3.0, Fighter.LAYER_WORLD)
-		var hit := space.intersect_ray(ray)
-		if hit.is_empty() or hit.normal.y < 0.72:
-			continue
-		p = hit.position
-		# room to stand
-		q.transform = Transform3D(Basis(), p + Vector3.UP * (h * 0.5 + 0.08))
-		if not space.intersect_shape(q, 1).is_empty():
+		var tries: Array = [c[0]]
+		if c.size() > 3:
+			tries.append_array(c[3])
+		var p := Vector3.INF
+		for t: Vector3 in tries:
+			# drop onto the surface below
+			var ray := PhysicsRayQueryParameters3D.create(t + Vector3.UP * 0.6, t + Vector3.DOWN * 3.0, Fighter.LAYER_WORLD)
+			var hit := space.intersect_ray(ray)
+			if hit.is_empty() or hit.normal.y < 0.72:
+				continue
+			# room to stand
+			q.transform = Transform3D(Basis(), hit.position + Vector3.UP * (h * 0.5 + 0.08))
+			if space.intersect_shape(q, 1).is_empty():
+				p = hit.position
+				break
+		if p == Vector3.INF:
 			continue
 		var dup := false
 		for o in graph.points:
 			if o.distance_to(p) < 1.4:
 				dup = true
 				break
-		if dup and not c[1]:
+		if dup and not c[1] and not (c.size() > 2 and c[2]):
 			continue
 		graph.add_node(next_id, p)
 		_is_pad.append(c[1])
@@ -256,7 +267,31 @@ func _record(s: BakeSlot, ok: bool) -> void:
 		print("[nav] %d tests, %d links, %d queued" % [_tests, _found, _queue.size()])
 
 
+## Teleporters are not tested: stepping on one always works. Link each pad to the exit of its target.
+func _teleport_links() -> void:
+	for t in level.teleporters:
+		var dest := level.teleporter_named(t.target)
+		if dest == null:
+			continue
+		var a := _nearest_point(t.global_position)
+		var b := _nearest_point(dest.exit_point())
+		if a >= 0 and b >= 0 and a != b:
+			graph.links[a].append([b, "teleport", 0.2])
+
+
+func _nearest_point(p: Vector3) -> int:
+	var best := -1
+	var best_d := 1.5
+	for i in graph.points.size():
+		var d := graph.points[i].distance_to(p)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
 func _finish() -> void:
+	_teleport_links()
 	_prune()
 	var out := NavGraph.nav_path_for(level_path)
 	graph.save(out)

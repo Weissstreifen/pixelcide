@@ -126,6 +126,7 @@ func _physics_process(delta: float) -> void:
 	if f.sliding: flags |= 4
 	if f.zoomed: flags |= 8
 	if f.cooking: flags |= 16
+	if f.teleport_count & 1: flags |= 32
 	b.put_u8(flags)
 	b.put_u8(maxi(0, WEAPON_IDS.find(f.weapon)))
 	b.put_float(f.paper.vis_offset)

@@ -51,6 +51,8 @@ pad x y z vx vy vz w d              # jump pad: floor point, launch velocity, fo
 waypoint x y z                      # extra bot navigation point
 dummy x y z yaw mode                # training dummy: normal spin duck
 sign x y z yaw "text"               # floating text
+teleporter x y z name target yaw    # pad; you arrive 1.4 m in front of the pad named `target`,
+                                    # facing that pad's `yaw` ("-" = no target: an exit only)
 model file x y z yaw scale [ghost]  # Blockbench model from assets/models/<file> (.bbmodel)
 ```
 
