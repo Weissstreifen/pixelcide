@@ -188,8 +188,8 @@ func _process(delta: float) -> void:
 	camera.fov = lerpf(base_fov, Tuning.f("sniper.zoom_fov"), _zoom_t)
 
 
-## First person, ducking or sliding: the whole leg tile as one piece from just below the view down and
-## forward to the feet. Your own paper is edge-on to your eyes, so the real legs can't show without a gap.
+## First person, ducking or sliding: a stand-in body (torso leaning back + the leg tile forward to the
+## feet). Your own paper is edge-on to your eyes, so the real legs can't show without a gap.
 func _update_legs(f: Fighter, third: bool) -> void:
 	var t := clampf((f.paper.duck_t - 0.2) / 0.6, 0.0, 1.0)
 	var show := not third and f.alive and t > 0.0 and Tuning.b("camera.show_legs")
@@ -206,10 +206,16 @@ func _update_legs(f: Fighter, third: bool) -> void:
 	# fold out with the duck animation: from straight down to forward and down
 	var dir := (Vector3.DOWN * (1.0 - t) + (fwd * 0.92 + Vector3.DOWN * 0.38) * t).normalized()
 	var feet := hip + dir * leg_len
-	var verts := PackedVector3Array([hip - right * w * 0.5, hip + right * w * 0.5, feet + right * w * 0.5,
-		hip - right * w * 0.5, feet + right * w * 0.5, feet - right * w * 0.5])
-	var uvs := PackedVector2Array([Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 1),
-		Vector2(0, 0.5), Vector2(1, 1), Vector2(0, 1)])
+	# torso: from the hips back and up to below / behind the eyes, so looking straight down
+	# (the bottom of the screen then looks behind you) the body runs off the screen, no floating legs
+	var chest := origin + Vector3.UP * (_cam_h - 0.22) - fwd * 0.5
+	var hw := right * w * 0.5
+	var verts := PackedVector3Array([
+		chest - hw, chest + hw, hip + hw, chest - hw, hip + hw, hip - hw,      # torso: sprite rows 4..8
+		hip - hw, hip + hw, feet + hw, hip - hw, feet + hw, feet - hw])        # legs: rows 8..16
+	var uvs := PackedVector2Array([
+		Vector2(0, 0.25), Vector2(1, 0.25), Vector2(1, 0.5), Vector2(0, 0.25), Vector2(1, 0.5), Vector2(0, 0.5),
+		Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 1), Vector2(0, 0.5), Vector2(1, 1), Vector2(0, 1)])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts

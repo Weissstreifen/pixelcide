@@ -23,6 +23,13 @@ func _run() -> void:
 	p.cmd.crouch = true
 	await get_tree().create_timer(0.6).timeout
 	await _shot("legs_2_ducked")
+	p.pitch = deg_to_rad(-89)
+	await get_tree().create_timer(0.2).timeout
+	await _shot("legs_2b_ducked_straight_down")
+	p.pitch = deg_to_rad(-40)
+	await get_tree().create_timer(0.2).timeout
+	await _shot("legs_2c_ducked_forward")
+	p.pitch = deg_to_rad(-75)
 	p.cmd.crouch = false
 	await get_tree().create_timer(0.5).timeout
 	# slide: run, then crouch
@@ -35,4 +42,7 @@ func _run() -> void:
 	await get_tree().create_timer(0.25).timeout
 	print("[legs] sliding: ", p.sliding, " speed ", p.hspeed())
 	await _shot("legs_3_sliding")
+	p.pitch = deg_to_rad(-89)
+	await get_tree().create_timer(0.05).timeout
+	await _shot("legs_3b_sliding_straight_down")
 	get_tree().quit()
