@@ -11,6 +11,12 @@ var _next2d := 0
 var _rng := RandomNumberGenerator.new()
 
 
+## Every sound is synthesized at this fraction of full scale, so many at once don't clip.
+const HEADROOM := 0.45
+const SETTINGS := "user://settings.cfg"
+
+var muted := false
+
 ## Test and dev runs are silent: --mute, or any automated mode.
 const SILENT_ARGS := ["--mute", "--autoshot", "--soak", "--net-bot", "--net-shots", "--bake-nav"]
 
@@ -19,7 +25,9 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		for s in SILENT_ARGS:
 			if a == s or a.begins_with(s + "="):
-				AudioServer.set_bus_mute(0, true)
+				_silent = true
+	_setup_bus()
+	_load_user_volume()
 	_rng.randomize()
 	_build()
 	for k in 24:
@@ -37,11 +45,50 @@ func _ready() -> void:
 	Tuning.changed.connect(func(key: String) -> void:
 		if key == "game.volume":
 			_apply_volume())
-	Tuning.reloaded.connect(_apply_volume)
+	Tuning.reloaded.connect(func() -> void:
+		_load_user_volume()   # a Feel Studio reload keeps your own volume
+		_apply_volume())
 
 
 func _apply_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(0.0001, Tuning.f("game.volume"))))
+	AudioServer.set_bus_mute(0, muted or _silent)
+
+
+## The master bus tames the synth: a gentle low-pass takes the sting out of the noise, a limiter
+## keeps many sounds at once from clipping.
+func _setup_bus() -> void:
+	if AudioServer.get_bus_effect_count(0) > 0:
+		return
+	var lp := AudioEffectLowPassFilter.new()
+	lp.cutoff_hz = 7000.0
+	AudioServer.add_bus_effect(0, lp)
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = -3.0
+	AudioServer.add_bus_effect(0, lim)
+
+
+## Your own volume, kept in user://settings.cfg (not in the Feel Studio file that goes into the repo).
+func set_volume(v: float) -> void:
+	Tuning.set_value("game.volume", clampf(v, 0.0, 1.0))
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS)
+	cfg.set_value("audio", "volume", Tuning.f("game.volume"))
+	cfg.save(SETTINGS)
+
+
+func toggle_mute() -> void:
+	muted = not muted
+	_apply_volume()
+
+
+func _load_user_volume() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS) == OK and cfg.has_section_key("audio", "volume"):
+		Tuning.set_value("game.volume", float(cfg.get_value("audio", "volume")))
+
+
+var _silent := false
 
 
 func play(sound: String, pitch_var := 0.0, volume_db := 0.0) -> void:
@@ -158,7 +205,7 @@ func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for k in samples.size():
-		var v := int(clampf(samples[k], -1.0, 1.0) * 32000.0)
+		var v := int(clampf(samples[k] * HEADROOM, -1.0, 1.0) * 32000.0)
 		bytes.encode_s16(k * 2, v)
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS

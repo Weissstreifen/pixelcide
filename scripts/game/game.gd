@@ -453,6 +453,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		studio.visible = not studio.visible
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if studio.visible else Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mute"):
+		Sfx.toggle_mute()
+		hud.message("Sound off (M)" if Sfx.muted else "Sound on", 1.2)
 	elif event.is_action_pressed("third_person"):
 		Tuning.set_value("camera.third_person", not Tuning.b("camera.third_person"))
 	elif event.is_action_pressed("release_mouse"):

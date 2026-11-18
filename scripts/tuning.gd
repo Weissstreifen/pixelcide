@@ -197,7 +197,7 @@ func _define_all() -> void:
 	d("game.pickup_respawn", 15.0, 1, 120, 1, "Weapon/ammo pickup respawn time")
 	d("game.health_amount", 25.0, 1, 200, 1, "Health given by a health pickup")
 	d("game.health_respawn", 20.0, 1, 120, 1, "Health pickup respawn time")
-	d("game.volume", 0.6, 0, 1, 0.01, "Master volume")
+	d("game.volume", 0.15, 0, 1, 0.01, "Master volume (also in the Esc menu; M mutes)")
 	d("game.dummy_spin", 0.6, 0, 5, 0.05, "Rotation speed of the spinning range dummy (rev/s)")
 
 

@@ -17,6 +17,7 @@ const KEYS := {
 	"scores": [KEY_TAB],
 	"studio": [KEY_F1],
 	"third_person": [KEY_F2],
+	"mute": [KEY_M],
 	"release_mouse": [KEY_ESCAPE],
 }
 const MOUSE := {

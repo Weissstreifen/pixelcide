@@ -22,6 +22,22 @@ func _ready() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_title)
 	_button(box, "Resume", close)
+	var vrow := HBoxContainer.new()
+	var vl := Label.new()
+	vl.text = "Volume"
+	vrow.add_child(vl)
+	var vol := HSlider.new()
+	vol.min_value = 0.0
+	vol.max_value = 1.0
+	vol.step = 0.01
+	vol.value = Tuning.f("game.volume")
+	vol.custom_minimum_size = Vector2(190, 0)
+	vol.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	vol.value_changed.connect(func(v: float) -> void:
+		Sfx.set_volume(v)
+		Sfx.play("pickup"))
+	vrow.add_child(vol)
+	box.add_child(vrow)
 	_button(box, "Feel Studio (F1)", func() -> void:
 		visible = false
 		Game.instance.studio.visible = true)

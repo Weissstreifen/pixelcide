@@ -91,7 +91,8 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
 | F2 | third person (look at your own paper body) |
-| Esc | menu (resume, Feel Studio, leave, quit) |
+| Esc | menu (resume, volume, Feel Studio, leave, quit) |
+| M | sound on / off |
 
 ## Feel Studio (F1)
 
