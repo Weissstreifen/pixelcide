@@ -1,0 +1,403 @@
+extends Node
+## Central registry of every tunable value in the game.
+## Read with Tuning.f("move.speed"), Tuning.b("move.auto_bhop"), Tuning.i(...), Tuning.s(...).
+## The Feel Studio edits these live. Saved overrides live in res://data/tuning.json
+## (when running from the editor binary) or user://tuning.json (exported builds).
+
+signal changed(key: String)
+signal reloaded
+
+const SAVE_RES := "res://data/tuning.json"
+const SAVE_USER := "user://tuning.json"
+const PRESET_DIR := "res://data/presets"
+
+## Section display order + labels for the studio.
+const SECTIONS := [
+	["move", "Movement"],
+	["jump", "Jump & Air"],
+	["duck", "Crouch / Duck"],
+	["parkour", "Slide / Wall / Mantle"],
+	["camera", "Camera"],
+	["char", "Character Sprite"],
+	["pistol", "Pistol"],
+	["mg", "Machine Gun"],
+	["shotgun", "Shotgun"],
+	["sniper", "Sniper"],
+	["grenade", "Grenade"],
+	["bots", "Bots"],
+	["game", "Game"],
+]
+
+const PATTERNS := ["random", "ring", "grid", "spiral"]
+const SNIPER_SCOPE := ["hold", "toggle"]
+
+var _defs: Dictionary = {}   # key -> {default, min, max, step, desc, options}
+var _order: Array[String] = []
+var _values: Dictionary = {}
+
+
+func _init() -> void:
+	_define_all()
+	for k in _order:
+		_values[k] = _defs[k].default
+	load_saved()
+
+
+# --------------------------------------------------------------------------- definitions
+
+func _define_all() -> void:
+	# --- Movement (Quake-ish units in meters)
+	d("move.speed", 7.5, 1, 20, 0.1, "Max ground run speed (m/s)")
+	d("move.ground_accel", 12.0, 1, 60, 0.5, "Ground acceleration (Quake style accel factor)")
+	d("move.friction", 7.0, 0, 20, 0.1, "Ground friction")
+	d("move.stop_speed", 2.5, 0, 10, 0.1, "Below this speed friction acts as if moving at this speed (snappy stops)")
+	d("move.gravity", 24.0, 1, 60, 0.5, "Gravity (m/s^2)")
+	d("move.max_fall", 40.0, 5, 100, 1, "Terminal fall speed")
+	d("move.jump_pad_mult", 1.0, 0, 3, 0.05, "Multiplier for all jump pad launch strengths")
+	d("move.knockback_mult", 1.0, 0, 5, 0.05, "Multiplier for all knockback received")
+
+	# --- Jump / air
+	d("jump.velocity", 8.2, 1, 20, 0.1, "Jump take-off velocity (m/s)")
+	d("jump.air_accel", 40.0, 0, 200, 1, "Air acceleration. High + low wish cap = strafe jumping")
+	d("jump.air_wish_cap", 1.0, 0.1, 20, 0.1, "Max wish speed in air (Quake: ~0.9). Lower = more bhop-able, less direct air control")
+	d("jump.air_control", 0.0, 0, 20, 0.1, "CPMA-style air control when only holding forward (turns velocity toward view)")
+	d("jump.buffer_time", 0.12, 0, 0.5, 0.01, "Jump press is remembered this long before landing")
+	d("jump.coyote_time", 0.1, 0, 0.5, 0.01, "Can still jump this long after walking off a ledge")
+	d("jump.auto_bhop", true, 0, 0, 0, "Holding jump re-jumps on landing")
+	d("jump.bhop_friction_grace", 0.0, 0, 0.3, 0.01, "Seconds after landing without friction (helps chaining jumps)")
+	d("jump.fall_gravity_mult", 1.15, 0.5, 3, 0.05, "Gravity multiplier when falling (snappier arcs)")
+	d("jump.release_cut", 1.0, 0.2, 1, 0.05, "Upward velocity multiplier when jump released early (1 = no variable jump)")
+
+	# --- Crouch / duck
+	d("duck.ground_speed_mult", 0.45, 0.1, 1, 0.05, "Speed multiplier while crouched on ground")
+	d("duck.anim_speed", 18.0, 1, 60, 1, "How fast the leg flap animates (1/s)")
+	d("duck.air_tuck", true, 0, 0, 0, "Crouching in air tucks the feet up (duck jump). Off = shrinks from top like ground crouch")
+	d("duck.camera_lerp", 14.0, 1, 60, 1, "Camera height smoothing when crouching")
+
+	# --- Parkour: slide / wall jump / mantle
+	d("parkour.slide_enabled", true, 0, 0, 0, "Crouching at speed on ground starts a slide")
+	d("parkour.slide_min_speed", 6.0, 0, 20, 0.1, "Minimum horizontal speed to start a slide")
+	d("parkour.slide_boost", 2.0, 0, 10, 0.1, "Speed added when the slide starts")
+	d("parkour.slide_friction", 0.9, 0, 10, 0.05, "Friction while sliding")
+	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")
+	d("parkour.slide_cooldown", 0.6, 0, 3, 0.05, "Time before the next slide boost")
+	d("parkour.wall_jump_enabled", true, 0, 0, 0, "Jump off walls while airborne")
+	d("parkour.wall_jump_up", 7.5, 0, 20, 0.1, "Wall jump vertical velocity")
+	d("parkour.wall_jump_push", 6.0, 0, 20, 0.1, "Wall jump push away from wall")
+	d("parkour.wall_jump_max", 2, 0, 10, 1, "Wall jumps allowed before touching ground")
+	d("parkour.wall_slide_gravity", 0.6, 0.1, 1, 0.05, "Gravity multiplier when falling while pressing into a wall")
+	d("parkour.mantle_enabled", true, 0, 0, 0, "Auto-climb ledges when pressing into them in air")
+	d("parkour.mantle_height", 0.9, 0, 3, 0.05, "Highest ledge (above feet) you can mantle")
+	d("parkour.mantle_speed", 6.5, 1, 20, 0.1, "Upward speed of the mantle pop")
+	d("parkour.mantle_forward", 2.0, 0, 15, 0.1, "Horizontal speed after a mantle (low = mantling is easy but slow)")
+
+	# --- Camera
+	d("camera.fov", 95.0, 60, 130, 1, "Field of view")
+	d("camera.sensitivity", 0.12, 0.01, 1, 0.005, "Mouse sensitivity (deg per pixel)")
+	d("camera.invert_y", false, 0, 0, 0, "Invert mouse Y")
+	d("camera.bob_amount", 0.04, 0, 0.3, 0.005, "Head bob height")
+	d("camera.bob_freq", 1.8, 0, 5, 0.05, "Head bob cycles per meter / 1.5")
+	d("camera.strafe_roll", 1.5, 0, 10, 0.1, "Camera roll when strafing (deg)")
+	d("camera.land_dip", 0.12, 0, 1, 0.01, "Camera dip on hard landings")
+	d("camera.shake_mult", 1.0, 0, 5, 0.05, "Screen shake multiplier")
+	d("camera.third_person", false, 0, 0, 0, "Third person camera (to look at your own paper body)")
+	d("camera.third_person_dist", 3.5, 1, 10, 0.1, "Third person distance")
+	d("camera.speed_fov", 6.0, 0, 30, 0.5, "Extra FOV at high speed")
+
+	# --- Character sprite
+	d("char.pixel_size", 0.11, 0.05, 0.25, 0.005, "World size of one sprite pixel. Character = 16px tall")
+	d("char.flap_pixels", 4, 1, 8, 1, "How many bottom pixels of the leg tile flap forward when ducking")
+	d("char.flap_angle", 90.0, 0, 180, 1, "Flap angle when ducking (deg, forward)")
+	d("char.run_swing", 25.0, 0, 90, 1, "Leg flap swing while running (deg)")
+	d("char.run_swing_freq", 1.3, 0, 5, 0.05, "Leg swing cycles per meter")
+	d("char.turn_speed", 0.0, 0, 60, 1, "Sprite yaw smoothing (0 = instant, faces look direction)")
+	d("char.headshot_rows", 4, 0, 8, 1, "Top rows of the upper tile that count as head")
+	d("char.max_health", 100, 1, 500, 1, "Max health")
+	d("char.respawn_time", 2.0, 0, 10, 0.1, "Respawn delay")
+
+	# --- Weapons. Machine gun = pistol stats with higher fire rate.
+	_weapon("pistol", {
+		"damage": 18.0, "interval": 0.28, "mag": 12, "reserve": -1, "reload": 1.0,
+		"spread": 0.6, "bloom": 0.6, "bloom_max": 3.0, "bloom_recover": 6.0,
+		"recoil_pitch": 1.2, "recoil_yaw": 0.4, "recoil_recover": 10.0, "kick": 6.0,
+		"pellets": 1, "range": 200.0, "falloff_start": 25.0, "falloff_end": 60.0, "falloff_min": 0.5,
+		"head_mult": 2.0, "auto": false, "move_spread": 1.5, "air_spread": 2.5, "crouch_spread": 0.6,
+	})
+	_weapon("mg", {
+		"damage": 18.0, "interval": 0.09, "mag": 40, "reserve": 160, "reload": 1.6,
+		"spread": 0.6, "bloom": 0.6, "bloom_max": 3.0, "bloom_recover": 6.0,
+		"recoil_pitch": 1.2, "recoil_yaw": 0.4, "recoil_recover": 10.0, "kick": 6.0,
+		"pellets": 1, "range": 200.0, "falloff_start": 25.0, "falloff_end": 60.0, "falloff_min": 0.5,
+		"head_mult": 2.0, "auto": true, "move_spread": 1.5, "air_spread": 2.5, "crouch_spread": 0.6,
+	})
+	_weapon("shotgun", {
+		"damage": 9.0, "interval": 0.85, "mag": 6, "reserve": 24, "reload": 2.0,
+		"spread": 5.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
+		"recoil_pitch": 5.0, "recoil_yaw": 1.0, "recoil_recover": 8.0, "kick": 22.0,
+		"pellets": 12, "range": 60.0, "falloff_start": 6.0, "falloff_end": 18.0, "falloff_min": 0.15,
+		"head_mult": 1.5, "auto": false, "move_spread": 1.1, "air_spread": 1.2, "crouch_spread": 0.85,
+	})
+	d("shotgun.pattern", "ring", 0, 0, 0, "Pellet pattern", PATTERNS)
+	d("shotgun.pattern_jitter", 0.25, 0, 1, 0.01, "Random jitter applied to non-random patterns (fraction of spread)")
+	d("shotgun.self_knockback", 0.0, 0, 20, 0.1, "Push the shooter backwards (shotgun jumping)")
+	_weapon("sniper", {
+		"damage": 85.0, "interval": 1.3, "mag": 5, "reserve": 15, "reload": 2.4,
+		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
+		"recoil_pitch": 6.0, "recoil_yaw": 0.6, "recoil_recover": 4.0, "kick": 26.0,
+		"pellets": 1, "range": 500.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
+		"head_mult": 2.0, "auto": false, "move_spread": 2.0, "air_spread": 4.0, "crouch_spread": 0.5,
+	})
+	d("sniper.unscoped_spread", 4.0, 0, 20, 0.1, "Extra spread when not zoomed (deg)")
+	d("sniper.zoom_fov", 25.0, 5, 90, 1, "Zoomed FOV")
+	d("sniper.zoom_sens_mult", 0.35, 0.05, 1, 0.01, "Mouse sensitivity multiplier while zoomed")
+	d("sniper.scope_mode", "hold", 0, 0, 0, "Zoom on hold or toggle", SNIPER_SCOPE)
+	d("sniper.zoom_speed", 14.0, 1, 60, 1, "Zoom transition speed")
+
+	# --- Grenade
+	d("grenade.count", 2, 0, 10, 1, "Grenades on spawn")
+	d("grenade.max", 4, 1, 20, 1, "Max grenades carried")
+	d("grenade.fuse", 1.6, 0.1, 5, 0.05, "Fuse time (starts when you press - cook by holding)")
+	d("grenade.cook", true, 0, 0, 0, "Fuse starts on press (cooking). Off = fuse starts on throw")
+	d("grenade.throw_speed", 17.0, 0, 50, 0.5, "Throw speed")
+	d("grenade.throw_up", 2.5, 0, 15, 0.1, "Extra upward throw speed")
+	d("grenade.inherit_velocity", 0.8, 0, 1, 0.05, "Fraction of thrower velocity added")
+	d("grenade.bounce", 0.45, 0, 1, 0.01, "Bounciness")
+	d("grenade.friction", 0.6, 0, 1, 0.01, "Surface friction")
+	d("grenade.gravity_scale", 1.0, 0, 3, 0.05, "Gravity multiplier")
+	d("grenade.impact_detonate", false, 0, 0, 0, "Explode on first world contact (rocket style)")
+	d("grenade.cooldown", 0.5, 0, 3, 0.05, "Time between throws")
+	d("grenade.radius", 5.0, 0.5, 20, 0.1, "Explosion radius")
+	d("grenade.damage", 90.0, 0, 300, 1, "Damage at center")
+	d("grenade.min_damage", 10.0, 0, 300, 1, "Damage at the edge of the radius")
+	d("grenade.knockback", 12.0, 0, 60, 0.5, "Knockback speed at center")
+	d("grenade.knockback_up_bias", 0.35, 0, 1, 0.01, "Adds upward direction to knockback (0..1)")
+	d("grenade.self_damage_mult", 0.35, 0, 2, 0.05, "Self damage multiplier (grenade jumps)")
+	d("grenade.self_knockback_mult", 1.1, 0, 5, 0.05, "Self knockback multiplier (grenade jumps)")
+	d("grenade.shake", 0.6, 0, 3, 0.05, "Screen shake strength")
+
+	# --- Bots
+	d("bots.count", 4, 0, 12, 1, "Number of bots (applied on respawn / Restart)")
+	d("bots.frozen", false, 0, 0, 0, "Bots stand still and don't shoot")
+	d("bots.reaction", 0.35, 0, 2, 0.01, "Seconds before a bot reacts to a new target")
+	d("bots.aim_error", 3.0, 0, 20, 0.1, "Aim error (deg)")
+	d("bots.aim_speed", 5.0, 0.5, 30, 0.5, "How fast bots track targets")
+	d("bots.speed_mult", 0.85, 0.1, 1.5, 0.05, "Bot speed multiplier")
+	d("bots.view_dist", 60.0, 5, 200, 1, "How far bots see")
+	d("bots.use_grenades", true, 0, 0, 0, "Bots throw grenades")
+
+	# --- Game
+	d("game.time_scale", 1.0, 0.05, 2, 0.05, "Global time scale (slow motion for tuning)")
+	d("game.switch_time", 0.22, 0, 1.5, 0.01, "Weapon switch time")
+	d("game.frag_limit", 25, 0, 200, 1, "Frags to win (0 = endless)")
+	d("game.show_hitboxes", false, 0, 0, 0, "Draw collision capsules (debug)")
+	d("game.decal_life", 6.0, 0, 30, 0.5, "Bullet impact decal lifetime (great for checking hit patterns)")
+	d("game.tracer_life", 0.08, 0, 1, 0.01, "Tracer lifetime")
+	d("game.pickup_respawn", 15.0, 1, 120, 1, "Weapon/ammo pickup respawn time")
+	d("game.health_respawn", 20.0, 1, 120, 1, "Health pickup respawn time")
+	d("game.volume", 0.6, 0, 1, 0.01, "Master volume")
+	d("game.dummy_spin", 0.6, 0, 5, 0.05, "Rotation speed of the spinning range dummy (rev/s)")
+
+
+const _WEAPON_DESC := {
+	"damage": ["Damage per hit (per pellet)", 0, 300, 0.5],
+	"interval": ["Seconds between shots", 0.02, 3, 0.01],
+	"mag": ["Magazine size", 1, 200, 1],
+	"reserve": ["Reserve ammo on pickup (-1 = infinite)", -1, 999, 1],
+	"reload": ["Reload time", 0.1, 5, 0.05],
+	"spread": ["Base spread cone (deg)", 0, 30, 0.1],
+	"bloom": ["Spread added per shot (deg)", 0, 10, 0.05],
+	"bloom_max": ["Max bloom (deg)", 0, 30, 0.1],
+	"bloom_recover": ["Bloom recovery (deg/s)", 0, 60, 0.5],
+	"recoil_pitch": ["Aim kick up per shot (deg)", 0, 20, 0.1],
+	"recoil_yaw": ["Random horizontal aim kick (deg)", 0, 10, 0.05],
+	"recoil_recover": ["Aim returns at this rate (deg/s, 0 = never)", 0, 60, 0.5],
+	"kick": ["Viewmodel kick (px)", 0, 60, 1],
+	"pellets": ["Pellets per shot", 1, 40, 1],
+	"range": ["Max range (m)", 1, 1000, 1],
+	"falloff_start": ["Damage falloff start (m)", 0, 1000, 1],
+	"falloff_end": ["Damage falloff end (m)", 0, 1000, 1],
+	"falloff_min": ["Damage multiplier after falloff end", 0, 1, 0.01],
+	"head_mult": ["Headshot multiplier", 1, 5, 0.05],
+	"auto": ["Full auto (hold to fire)", 0, 0, 0],
+	"move_spread": ["Spread multiplier while moving", 0, 5, 0.05],
+	"air_spread": ["Spread multiplier while airborne", 0, 5, 0.05],
+	"crouch_spread": ["Spread multiplier while crouched", 0, 5, 0.05],
+}
+
+
+func _weapon(id: String, stats: Dictionary) -> void:
+	for k in stats:
+		var meta: Array = _WEAPON_DESC[k]
+		d(id + "." + k, stats[k], meta[1], meta[2], meta[3], meta[0])
+
+
+func d(key: String, default: Variant, mn: float, mx: float, step: float, desc: String, options: Array = []) -> void:
+	_defs[key] = {"default": default, "min": mn, "max": mx, "step": step, "desc": desc, "options": options}
+	_order.append(key)
+
+
+# --------------------------------------------------------------------------- access
+
+func f(key: String) -> float:
+	return float(_values[key])
+
+
+func i(key: String) -> int:
+	return int(_values[key])
+
+
+func b(key: String) -> bool:
+	return bool(_values[key])
+
+
+func s(key: String) -> String:
+	return str(_values[key])
+
+
+func get_value(key: String) -> Variant:
+	return _values[key]
+
+
+func set_value(key: String, v: Variant) -> void:
+	if not _defs.has(key):
+		push_warning("Unknown tuning key " + key)
+		return
+	var def: Variant = _defs[key].default
+	if def is int:
+		v = int(round(float(v)))
+	elif def is float:
+		v = float(v)
+	elif def is bool:
+		v = bool(v)
+	else:
+		v = str(v)
+	if _values[key] == v:
+		return
+	_values[key] = v
+	changed.emit(key)
+
+
+func reset(key: String) -> void:
+	set_value(key, _defs[key].default)
+
+
+func reset_section(section: String) -> void:
+	for k in keys_in(section):
+		reset(k)
+
+
+func reset_all() -> void:
+	for k in _order:
+		_values[k] = _defs[k].default
+	reloaded.emit()
+
+
+func def(key: String) -> Dictionary:
+	return _defs[key]
+
+
+func keys_in(section: String) -> Array[String]:
+	var out: Array[String] = []
+	for k in _order:
+		if k.begins_with(section + "."):
+			out.append(k)
+	return out
+
+
+func is_default(key: String) -> bool:
+	return _values[key] == _defs[key].default
+
+
+# --------------------------------------------------------------------------- persistence
+
+func _save_path() -> String:
+	return SAVE_RES if OS.has_feature("editor") else SAVE_USER
+
+
+## Only non-default values are written, so new defaults in code still apply.
+func to_dict(only_changed := true) -> Dictionary:
+	var out := {}
+	for k in _order:
+		if not only_changed or not is_default(k):
+			out[k] = _values[k]
+	return out
+
+
+func apply_dict(data: Dictionary, reset_first := true) -> void:
+	if reset_first:
+		for k in _order:
+			_values[k] = _defs[k].default
+	for k in data:
+		if _defs.has(k):
+			var def: Variant = _defs[k].default
+			var v: Variant = data[k]
+			if def is int:
+				v = int(v)
+			elif def is float:
+				v = float(v)
+			elif def is bool:
+				v = bool(v)
+			else:
+				v = str(v)
+			_values[k] = v
+	reloaded.emit()
+
+
+func _write_json(path: String, data: Dictionary) -> bool:
+	var fa := FileAccess.open(path, FileAccess.WRITE)
+	if fa == null:
+		push_warning("Could not write " + path)
+		return false
+	fa.store_string(JSON.stringify(data, "\t", false))
+	return true
+
+
+func _read_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var txt := FileAccess.get_file_as_string(path)
+	var parsed: Variant = JSON.parse_string(txt)
+	return parsed if parsed is Dictionary else null
+
+
+func save() -> String:
+	var path := _save_path()
+	_write_json(path, to_dict())
+	return path
+
+
+func load_saved() -> void:
+	var data: Variant = _read_json(SAVE_RES)
+	if data != null:
+		apply_dict(data)
+	if not OS.has_feature("editor"):
+		var user: Variant = _read_json(SAVE_USER)
+		if user != null:
+			apply_dict(user, false)
+
+
+func list_presets() -> PackedStringArray:
+	var out := PackedStringArray()
+	var dir := DirAccess.open(PRESET_DIR)
+	if dir:
+		for f_name in dir.get_files():
+			if f_name.ends_with(".json"):
+				out.append(f_name.get_basename())
+	out.sort()
+	return out
+
+
+func save_preset(preset_name: String) -> String:
+	var clean := preset_name.strip_edges().validate_filename()
+	if clean.is_empty():
+		return ""
+	DirAccess.make_dir_recursive_absolute(PRESET_DIR)
+	var path := PRESET_DIR + "/" + clean + ".json"
+	_write_json(path, to_dict())
+	return path
+
+
+func load_preset(preset_name: String) -> void:
+	var data: Variant = _read_json(PRESET_DIR + "/" + preset_name + ".json")
+	if data != null:
+		apply_dict(data)
