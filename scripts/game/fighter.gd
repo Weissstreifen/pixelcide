@@ -48,6 +48,7 @@ var _jump_cut_ready := false
 var _bhop_grace := 0.0
 var _wall_normal := Vector3.ZERO
 var _wall_time := 10.0
+var _air_speed_cap := 1000.0   # air strafe speeds you up to this (the speed you left the ground with, unless you jumped)
 var _slide_t := 0.0
 var _slide_cd := 0.0
 var _mantle_cd := 0.0
@@ -521,7 +522,7 @@ func _update_movement(delta: float) -> void:
 	else:
 		var wish_speed := max_speed * wish_len
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)
-		hv = _air_strafe(hv, wish_dir, wish_speed, max_speed, delta)
+		hv = _air_strafe(hv, wish_dir, wish_speed, minf(max_speed, _air_speed_cap), delta)
 		hv = _air_control(hv, wish_dir, delta)
 	# top speed: keys and strafing never push you above move.max_speed_cap (knockback, pads and
 	# grenades still can; you then slow down from there as usual)
@@ -544,7 +545,12 @@ func _update_movement(delta: float) -> void:
 	_fall_speed = -velocity.y
 
 	var pre_vel := velocity
+	var was_on_floor := on_floor
 	move_and_slide()
+	if jumped_now:
+		_air_speed_cap = 1000.0                     # a real jump: full air strafe
+	elif was_on_floor and not is_on_floor():
+		_air_speed_cap = Vector2(velocity.x, velocity.z).length()   # walked / crouched off a ledge
 	if on_floor and not jumped_now and is_on_wall():
 		_try_step(pre_vel, delta)
 
