@@ -69,9 +69,10 @@ Every message starts with a `u8` type.
 | 11 | SELF_DAMAGE | `u8 attacker (255 = none)`, `f32 damage`, `u8 weapon` (grenade blasts, falling out of the world) |
 | 12 | FIRE | `u8 weapon`, `vec3 origin`, `u8 n`, `n x { vec3 end, u8 what (0 nothing, 1 wall, 2 fighter) }` |
 | 13 | GRENADE | `u16 gid`, `vec3 pos`, `vec3 vel`, `f32 fuse` |
-| 14 | EXPLODE | `u16 gid`, `vec3 pos` |
+| 14 | EXPLODE | `u16 gid`, `vec3 pos`, `u8 kind` (0 grenade, 1 rocket; optional, missing = grenade) |
 | 15 | PICKUP | `u16 item` (index of the pickup line in the level file) |
 | 16 | CHAT | `str8 text` |
+| 18 | ROCKET | `u16 gid`, `vec3 pos`, `vec3 velocity` (a rocket was fired; its EXPLODE uses the same gid) |
 | 17 | RESPAWN_ME | (empty) asks for a respawn now, e.g. after joining or when stuck dead |
 
 ### Server -> client, reliable
@@ -91,9 +92,10 @@ Every message starts with a `u8` type.
 | 40 | SCORES | `u8 n`, `n x { u8 id, i16 frags, i16 deaths }` |
 | 41 | CHAT | `u8 from (255 server)`, `str8 text` |
 | 42 | HEALTH | `u8 id`, `f32 health` (pickups) |
+| 44 | ROCKET | `u8 shooter` + the client ROCKET body |
 | 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
 
-Messages relayed to everyone (FIRE, GRENADE, EXPLODE) are not sent back to their sender.
+Messages relayed to everyone (FIRE, GRENADE, EXPLODE, ROCKET) are not sent back to their sender.
 
 ### Unreliable
 
@@ -106,7 +108,7 @@ Messages relayed to everyone (FIRE, GRENADE, EXPLODE) are not sent back to their
 
 `flags`: bit 0 ducked, 1 on floor, 2 sliding, 3 zoomed, 4 cooking a grenade, 5 flips on every teleport
 (receivers jump the player there instead of interpolating across the map).
-`weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void).
+`weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void), 6 rocket.
 
 The server ignores STATEs whose `spawn_seq` is not the player's current one (left over from before a respawn),
 and puts in each SNAPSHOT the newest STATE of every player except the receiver. The receiver uses the `time_ms`

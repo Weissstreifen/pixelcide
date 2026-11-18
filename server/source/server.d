@@ -494,7 +494,12 @@ final class Server {
             break;
         case Msg.explode:
             r.u16(); r.vec3();
+            if (r.ok && r.remaining >= 1) r.u8();   // kind (0 grenade, 1 rocket); older clients leave it out
             if (r.ok) relay(c, Msg.sExplode, m[1 .. r.pos]);
+            break;
+        case Msg.rocket:
+            r.u16(); r.vec3(); r.vec3();
+            if (r.ok) relay(c, Msg.sRocket, m[1 .. r.pos]);
             break;
         case Msg.pickup: {
             auto idx = r.u16();

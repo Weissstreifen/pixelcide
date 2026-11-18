@@ -112,7 +112,7 @@ func update_input(f: Fighter, _delta: float) -> void:
 	c.alt_pressed = c.alt_pressed or Input.is_action_just_pressed("alt_fire")
 	c.grenade = Input.is_action_pressed("grenade")
 	c.reload_pressed = c.reload_pressed or Input.is_action_just_pressed("reload")
-	for k in 4:
+	for k in Weapons.IDS.size():
 		if Input.is_action_just_pressed("weapon_%d" % (k + 1)):
 			c.select_slot = k
 	if _wheel != 0:

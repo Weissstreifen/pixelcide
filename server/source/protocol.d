@@ -15,10 +15,10 @@ enum Pk : ubyte { connect = 1, accept = 2, reject = 3, data = 4, bye = 5 }
 /// Message types (first u8 of every message inside DATA).
 enum Msg : ubyte {
     // client -> server, reliable
-    hit = 10, selfDamage = 11, fire = 12, grenade = 13, explode = 14, pickup = 15, chat = 16, respawnMe = 17,
+    hit = 10, selfDamage = 11, fire = 12, grenade = 13, explode = 14, pickup = 15, chat = 16, respawnMe = 17, rocket = 18,
     // server -> client, reliable
     join = 30, leave = 31, damage = 32, kill = 33, spawn = 34, item = 35, sFire = 36, sGrenade = 37,
-    sExplode = 38, match = 39, scores = 40, sChat = 41, health = 42, items = 43,
+    sExplode = 38, match = 39, scores = 40, sChat = 41, health = 42, items = 43, sRocket = 44,
     // unreliable
     state = 50, snapshot = 51, ping = 52, pong = 53,
 }

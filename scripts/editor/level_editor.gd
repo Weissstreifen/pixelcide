@@ -13,7 +13,7 @@ extends Control
 const TOOLS := [["brush", "Brush (B)"], ["rect", "Rectangle (R)"], ["fill", "Fill (F)"],
 	["pick", "Pick (I)"], ["select", "Select (S)"], ["object", "Objects (O)"]]
 const SHAPES := [["block", "Block"], ["ramp_n", "Ramp N"], ["ramp_e", "Ramp E"], ["ramp_s", "Ramp S"], ["ramp_w", "Ramp W"]]
-const ITEMS := ["health", "ammo", "grenade", "weapon:mg", "weapon:shotgun", "weapon:sniper"]
+const ITEMS := ["health", "ammo", "grenade", "weapon:mg", "weapon:shotgun", "weapon:sniper", "weapon:rocket"]
 const DUMMY_MODES := ["normal", "spin", "duck"]
 const UNDO_MAX := 80
 
@@ -1085,7 +1085,7 @@ func _check_models() -> void:
 		if _model_mtimes.get(m, t) != t:
 			changed = true
 		_model_mtimes[m] = t
-	if _model_mtimes.size() != _objects.item_count - 12 and _objects.item_count > 0:
+	if _model_mtimes.size() != _objects.item_count - 13 and _objects.item_count > 0:
 		_fill_objects()
 	if changed and data:
 		preview.rebuild_objects()

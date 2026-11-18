@@ -1,10 +1,14 @@
 class_name Weapons
 ## Static weapon info + spread pattern generation. All stats live in Tuning ("<id>.<stat>").
 
-const IDS := ["pistol", "mg", "shotgun", "sniper"]
-const NAMES := {"pistol": "Pistol", "mg": "Machine Gun", "shotgun": "Shotgun", "sniper": "Sniper"}
-## Pitch multiplier for the generated shot sound.
-const SOUND := {"pistol": "shot_pistol", "mg": "shot_mg", "shotgun": "shot_shotgun", "sniper": "shot_sniper"}
+const IDS := ["pistol", "mg", "shotgun", "sniper", "rocket"]
+const NAMES := {"pistol": "Pistol", "mg": "Machine Gun", "shotgun": "Shotgun", "sniper": "Sniper", "rocket": "Rocket Launcher"}
+const SOUND := {"pistol": "shot_pistol", "mg": "shot_mg", "shotgun": "shot_shotgun", "sniper": "shot_sniper", "rocket": "shot_rocket"}
+
+
+## Weapons that fire a projectile instead of a hitscan shot.
+static func is_projectile(id: String) -> bool:
+	return id == "rocket"
 
 
 static func slot_of(id: String) -> int:

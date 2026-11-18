@@ -87,7 +87,7 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | RMB | sniper zoom |
 | G / Q / MMB | grenade – hold to cook, release to throw |
 | R | reload |
-| 1-4, wheel | pistol, machine gun, shotgun, sniper |
+| 1-5, wheel | pistol, machine gun, shotgun, sniper, rocket launcher |
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
 | F2 | third person (look at your own paper body) |
@@ -111,6 +111,15 @@ falloff, headshots…), grenades (fuse, cook, bounce, knockback, self damage), b
 - The shooting range (through the door in the south wall) has dummies at 5/10/20/40/70 m,
   plus edge-on, back-facing, spinning and ducked dummies. They show damage numbers and
   impact decals stay visible for `game.decal_life` seconds.
+
+## Explosion jumps
+
+Grenades and rockets push you far and hurt you little (`grenade.*` / `rocket.*` in the Feel Studio):
+a grenade jump reaches about 6.8 m, a rocket jump 8-11 m (depending on timing), for 8-10 health.
+The push has its own radius (`knockback_radius`) and falls off fast (`knockback_falloff`), so a blast
+right next to you launches you and one a few meters away barely does. Blasts stack in the air up to
+`move.blast_speed_cap`: throw a cooked grenade up, rocket-jump into it as it goes off and you fly
+about 19 m. Rockets set off grenades they fly past. `scripts/dev/blast_jump_test.gd` measures all of it.
 
 ## Paper characters
 

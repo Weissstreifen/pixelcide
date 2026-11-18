@@ -93,6 +93,8 @@ for (x, z, yaw) in [(-5, -5, 135), (5, -5, -135), (-5, 5, 45), (5, 5, -45)]:
 pickup(0, 4, 0, "weapon:sniper")
 pickup(6, 0, 0, "weapon:shotgun")
 pickup(-6, 0, 0, "weapon:mg")
+pickup(0, 0, -12, "weapon:rocket")
+pickup(-11, 0, 37, "weapon:rocket")                  # at the grenade jump wall
 for x in (-3, 3):
     pickup(x, 0, 7, "grenade")
 teleporter(0, 0, 6.5, "plaza", "tower_top", 180)   # arriving here you face south

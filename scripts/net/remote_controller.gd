@@ -74,9 +74,9 @@ func push_state(t_raw: int, seq: int, pos: Vector3, vel: Vector3, yaw: float, pi
 		"weapon": weapon, "vis": vis})
 	while _states.size() > 40:
 		_states.pop_front()
-	if weapon != _weapon and weapon >= 0 and weapon < Weapons.IDS.size():
+	if weapon != _weapon and weapon >= 0 and weapon < NetGame.WEAPON_IDS.size() and NetGame.WEAPON_IDS[weapon] in Weapons.IDS:
 		_weapon = weapon
-		fighter.weapon = Weapons.IDS[weapon]
+		fighter.weapon = NetGame.WEAPON_IDS[weapon]
 
 
 func _process(delta: float) -> void:

@@ -310,7 +310,11 @@ func die(killer: Fighter, weapon_id: String) -> void:
 
 
 func apply_knockback(v: Vector3) -> void:
+	var before := velocity.length()
 	velocity += v * Tuning.f("move.knockback_mult")
+	var cap := Tuning.f("move.blast_speed_cap")
+	if cap > 0.0 and velocity.length() > maxf(cap, before):
+		velocity = velocity.normalized() * maxf(cap, before)
 	if v.y > 0.5:
 		_coyote = 0.0
 		_jump_cut_ready = false
@@ -847,6 +851,11 @@ func _shoot() -> void:
 	var rng_range := Weapons.stat(weapon, "range")
 	var offsets := Weapons.pattern(weapon, spread, rng)
 	var game := Game.instance
+	if Weapons.is_projectile(weapon):
+		# rocket: leaves from just in front of the eye, flies along the aim (with spread, if any)
+		var rdir := Weapons.offset_dir(aim, offsets[0])
+		game.spawn_rocket(self, from + rdir * 0.35 + aim * Vector3(0.15, -0.15, 0), rdir * Tuning.f("rocket.speed"))
+		offsets = []
 	var ends := []   # [Vector3 end, int what (0 nothing, 1 wall, 2 fighter)] for the network
 	for off in offsets:
 		var dir := Weapons.offset_dir(aim, off)
@@ -867,7 +876,8 @@ func _shoot() -> void:
 		else:
 			game.spawn_decal(end_pos, hit.normal)
 			ends.append([end_pos, 1])
-	game.on_fired(self, weapon, from, ends)
+	if not ends.is_empty():
+		game.on_fired(self, weapon, from, ends)
 	bloom = minf(bloom + Weapons.stat(weapon, "bloom"), Weapons.stat(weapon, "bloom_max"))
 	var rp := Weapons.stat(weapon, "recoil_pitch")
 	var ry := Weapons.stat(weapon, "recoil_yaw")

@@ -56,6 +56,7 @@ func _define_all() -> void:
 	d("move.jump_pad_mult", 1.0, 0, 3, 0.05, "Multiplier for all jump pad launch strengths")
 	d("move.max_speed_cap", 16.0, 0, 60, 0.5, "Top speed from keys, strafe jumps and slides (knockback / pads can go beyond). 0 = no limit")
 	d("move.step_height", 0.55, 0, 1.5, 0.05, "Highest step you walk up without jumping (a level layer is 0.5 m)")
+	d("move.blast_speed_cap", 24.0, 0, 80, 0.5, "Explosions can't push you faster than this (stacked blasts, double boosts). 0 = no limit")
 	d("move.knockback_mult", 1.0, 0, 5, 0.05, "Multiplier for all knockback received")
 
 	# --- Jump / air
@@ -161,6 +162,27 @@ func _define_all() -> void:
 	d("sniper.scope_mode", "hold", 0, 0, 0, "Zoom on hold or toggle", SNIPER_SCOPE)
 	d("sniper.zoom_speed", 14.0, 1, 60, 1, "Zoom transition speed")
 
+	# --- Rocket launcher: a projectile, explodes on contact (splash only), strong self push for rocket jumps
+	_weapon("rocket", {
+		"damage": 0.0, "interval": 0.8, "mag": 4, "reserve": 12, "reload": 1.8,
+		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
+		"recoil_pitch": 2.5, "recoil_yaw": 0.3, "recoil_recover": 8.0, "kick": 20.0,
+		"pellets": 1, "range": 150.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
+		"head_mult": 1.0, "auto": false, "move_spread": 1.0, "air_spread": 1.0, "crouch_spread": 1.0,
+	})
+	d("rocket.speed", 30.0, 5, 120, 1, "Rocket flight speed (m/s)")
+	d("rocket.radius", 4.0, 0.5, 15, 0.1, "Explosion radius")
+	d("rocket.damage", 100.0, 0, 300, 1, "Damage at the center of the blast")
+	d("rocket.min_damage", 15.0, 0, 300, 1, "Damage at the edge of the radius")
+	d("rocket.knockback", 14.0, 0, 60, 0.5, "Knockback speed at the center")
+	d("rocket.knockback_radius", 3.0, 0.5, 15, 0.1, "The push reaches this far (damage uses rocket.radius)")
+	d("rocket.knockback_falloff", 1.5, 0.5, 5, 0.1, "How fast the push drops with distance (1 = like damage, 2 = only close blasts push hard)")
+	d("rocket.knockback_up_bias", 0.25, 0, 1, 0.01, "Adds upward direction to the knockback (0..1)")
+	d("rocket.self_damage_mult", 0.12, 0, 2, 0.01, "Self damage multiplier (rocket jumps)")
+	d("rocket.self_knockback_mult", 1.4, 0, 5, 0.05, "Self knockback multiplier (rocket jumps)")
+	d("rocket.shake", 0.5, 0, 3, 0.05, "Screen shake strength")
+	d("rocket.detonates_grenades", true, 0, 0, 0, "A rocket flying past a grenade sets it off (air combos)")
+
 	# --- Grenade
 	d("grenade.count", 2, 0, 10, 1, "Grenades on spawn")
 	d("grenade.max", 4, 1, 20, 1, "Max grenades carried")
@@ -178,9 +200,11 @@ func _define_all() -> void:
 	d("grenade.damage", 90.0, 0, 300, 1, "Damage at center")
 	d("grenade.min_damage", 10.0, 0, 300, 1, "Damage at the edge of the radius")
 	d("grenade.knockback", 12.0, 0, 60, 0.5, "Knockback speed at center")
+	d("grenade.knockback_radius", 3.5, 0.5, 15, 0.1, "The push reaches this far (damage uses grenade.radius)")
+	d("grenade.knockback_falloff", 1.5, 0.5, 5, 0.1, "How fast the push drops with distance (1 = like damage, 2 = only close blasts push hard)")
 	d("grenade.knockback_up_bias", 0.35, 0, 1, 0.01, "Adds upward direction to knockback (0..1)")
-	d("grenade.self_damage_mult", 0.35, 0, 2, 0.05, "Self damage multiplier (grenade jumps)")
-	d("grenade.self_knockback_mult", 1.1, 0, 5, 0.05, "Self knockback multiplier (grenade jumps)")
+	d("grenade.self_damage_mult", 0.12, 0, 2, 0.05, "Self damage multiplier (grenade jumps)")
+	d("grenade.self_knockback_mult", 2.9, 0, 5, 0.05, "Self knockback multiplier (grenade jumps)")
 	d("grenade.shake", 0.6, 0, 3, 0.05, "Screen shake strength")
 
 	# --- Bots

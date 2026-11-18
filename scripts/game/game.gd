@@ -260,7 +260,7 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	if net:
 		# online the server keeps score and respawns; just tell what happened
 		if killer == null or killer == victim:
-			hud.feed("%s blew up" % victim.display_name if weapon_id == "grenade" else "%s fell" % victim.display_name)
+			hud.feed("%s blew up" % victim.display_name if weapon_id in ["grenade", "rocket"] else "%s fell" % victim.display_name)
 		else:
 			hud.feed("%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name])
 		_death_burst(victim)
@@ -268,7 +268,7 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	var text := ""
 	if killer == null or killer == victim:
 		victim.frags -= 1
-		text = "%s blew up" % victim.display_name if weapon_id == "grenade" else "%s fell" % victim.display_name
+		text = "%s blew up" % victim.display_name if weapon_id in ["grenade", "rocket"] else "%s fell" % victim.display_name
 	else:
 		killer.frags += 1
 		text = "%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name]
@@ -288,6 +288,8 @@ func _death_burst(victim: Fighter) -> void:
 func _weapon_name(id: String) -> String:
 	if id == "grenade":
 		return "Grenade"
+	if id == "rocket":
+		return "Rocket"
 	return Weapons.NAMES.get(id, id)
 
 
@@ -388,10 +390,14 @@ func on_fired(shooter: Fighter, weapon_id: String, from: Vector3, ends: Array) -
 
 
 ## A blast. `announce`: online, our own grenades tell the others where they went off.
-func explode(pos: Vector3, attacker: Fighter, gid := 0xFFFF, announce := true) -> void:
+## A blast. `kind` is "grenade" or "rocket" (their tunables: radius, damage, knockback, self multipliers).
+func explode(pos: Vector3, attacker: Fighter, gid := 0xFFFF, announce := true, kind := "grenade") -> void:
 	if net and announce and attacker == player:
-		net.send_explode(gid, pos)
-	var radius := Tuning.f("grenade.radius")
+		net.send_explode(gid, pos, kind)
+	if "--blast-log" in OS.get_cmdline_user_args() and player:
+		print("[blast-log] %s at y %.2f, player y %.2f, dist %.2f, on floor %s" % [kind, pos.y, player.global_position.y,
+			pos.distance_to(player.center()), player.is_on_floor()])
+	var radius := Tuning.f(kind + ".radius")
 	effects.explosion(pos, radius)
 	Sfx.play_at("explosion", pos, 0.1, 4.0)
 	var space := get_world_3d().direct_space_state
@@ -410,22 +416,27 @@ func explode(pos: Vector3, attacker: Fighter, gid := 0xFFFF, announce := true) -
 				continue
 		var k := 1.0 - dist / radius
 		var is_self := f == attacker
-		var dmg := lerpf(Tuning.f("grenade.min_damage"), Tuning.f("grenade.damage"), k)
-		var kb := Tuning.f("grenade.knockback") * k
+		var dmg := lerpf(Tuning.f(kind + ".min_damage"), Tuning.f(kind + ".damage"), k)
+		# the push falls off faster than the damage (falloff > 1): only a blast right next to you
+		# launches you far (makes air combos a matter of timing)
+		# the push has its own (smaller) radius and falls off faster than the damage: only a blast
+		# right next to you launches you far (air combos are a matter of timing)
+		var kk := clampf(1.0 - dist / Tuning.f(kind + ".knockback_radius"), 0.0, 1.0)
+		var kb := Tuning.f(kind + ".knockback") * pow(kk, Tuning.f(kind + ".knockback_falloff"))
 		if is_self:
-			dmg *= Tuning.f("grenade.self_damage_mult")
-			kb *= Tuning.f("grenade.self_knockback_mult")
+			dmg *= Tuning.f(kind + ".self_damage_mult")
+			kb *= Tuning.f(kind + ".self_knockback_mult")
 		var dir := (f.center() - pos)
 		if f.is_on_floor():
 			dir.y = maxf(dir.y, 0.0)   # the floor absorbs downward push - keep the useful part
 		dir = dir.normalized() if dir.length() > 0.05 else Vector3.UP
-		dir = (dir + Vector3.UP * Tuning.f("grenade.knockback_up_bias")).normalized()
+		dir = (dir + Vector3.UP * Tuning.f(kind + ".knockback_up_bias")).normalized()
 		if not f.is_dummy:
 			f.apply_knockback(dir * kb)
-		apply_hit(f, dmg, attacker, "grenade", false)
+		apply_hit(f, dmg, attacker, kind, false)
 	if player_controller and player:
 		var d := player.global_position.distance_to(pos)
-		player_controller.add_shake(Tuning.f("grenade.shake") * clampf(1.0 - d / (radius * 4.0), 0.0, 1.0))
+		player_controller.add_shake(Tuning.f(kind + ".shake") * clampf(1.0 - d / (radius * 4.0), 0.0, 1.0))
 
 
 func spawn_grenade(thrower: Fighter, pos: Vector3, vel: Vector3, fuse: float, ghost := false) -> Grenade:
@@ -438,6 +449,18 @@ func spawn_grenade(thrower: Fighter, pos: Vector3, vel: Vector3, fuse: float, gh
 		g.gid = net.next_grenade_id()
 		net.send_grenade(g.gid, pos, vel, fuse)
 	return g
+
+
+func spawn_rocket(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) -> Rocket:
+	var r := Rocket.new()
+	r.setup(shooter, vel)
+	r.ghost = ghost
+	add_child(r)
+	r.global_position = pos
+	if net and not ghost and shooter == player:
+		r.gid = net.next_grenade_id()
+		net.send_rocket(r.gid, pos, vel)
+	return r
 
 
 func spawn_tracer(from: Vector3, to: Vector3, weapon_id: String) -> void:

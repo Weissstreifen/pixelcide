@@ -323,6 +323,8 @@ func _pick_nav_goal(f: Fighter, nav: NavGraph) -> Vector3:
 ## Returns (yaw, pitch) to aim at the target, with the bot's aim error.
 func _aim_at(f: Fighter, t: Fighter, delta: float) -> Vector2:
 	var tp := t.center() + Vector3(0, 0.25, 0)
+	if f.weapon == "rocket":
+		tp = t.global_position + Vector3(0, 0.2, 0)   # rockets: aim at the feet (splash)
 	var to := tp - f.eye_position()
 	_aim_err_t -= delta
 	if _aim_err_t <= 0.0:
@@ -397,6 +399,8 @@ func _pick_weapon(f: Fighter, dist: float) -> void:
 	# hysteresis: keep the shotgun / sniper a bit beyond the switch distance
 	var close := 11.0 if f.weapon == "shotgun" else 9.0
 	var far := 24.0 if f.weapon == "sniper" else 28.0
+	if dist > 6.0 and dist < 30.0 and _usable(f, "rocket"):
+		want = "rocket"
 	if dist < close and _usable(f, "shotgun"):
 		want = "shotgun"
 	elif dist > far and _usable(f, "sniper"):

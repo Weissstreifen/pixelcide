@@ -5,7 +5,7 @@ extends Node
 ## shots into HIT claims (favor the shooter) and its grenades into GRENADE/EXPLODE, reports blast damage
 ## to itself, and applies what the server decides: health, deaths, spawns, frags, pickups.
 
-const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void"]
+const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void", "rocket"]
 const NONE := 255
 ## Tuning keys that stay personal online (everything else comes from the server's rules).
 const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.decal_life",
@@ -185,11 +185,21 @@ func send_grenade(gid: int, pos: Vector3, vel: Vector3, fuse: float) -> void:
 	client.send_reliable(b.data_array)
 
 
-func send_explode(gid: int, pos: Vector3) -> void:
+func send_explode(gid: int, pos: Vector3, kind := "grenade") -> void:
 	var b := NetClient.buffer()
 	b.put_u8(14)
 	b.put_u16(gid)
 	NetClient.put_vec3(b, pos)
+	b.put_u8(1 if kind == "rocket" else 0)
+	client.send_reliable(b.data_array)
+
+
+func send_rocket(gid: int, pos: Vector3, vel: Vector3) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(18)
+	b.put_u16(gid)
+	NetClient.put_vec3(b, pos)
+	NetClient.put_vec3(b, vel)
 	client.send_reliable(b.data_array)
 
 
@@ -230,6 +240,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 			if f:
 				f.health = m.get_float()
 		43: _on_items(m)
+		44: _on_rocket(m)
 		51: _on_snapshot(m)
 
 
@@ -374,17 +385,29 @@ func _on_grenade(m: StreamPeerBuffer) -> void:
 		Sfx.play_at("throw", pos)
 
 
+func _on_rocket(m: StreamPeerBuffer) -> void:
+	var shooter := _fighter(m.get_u8())
+	var gid := m.get_u16()
+	var pos := NetClient.get_vec3(m)
+	var vel := NetClient.get_vec3(m)
+	var r := game.spawn_rocket(shooter, pos, vel, true)
+	r.gid = gid
+	_ghosts["r%d:%d" % [shooter.net_id if shooter else -1, gid]] = r
+	Sfx.play_at("shot_rocket", pos, 0.06)
+
+
 func _on_explode(m: StreamPeerBuffer) -> void:
 	var thrower := _fighter(m.get_u8())
 	var gid := m.get_u16()
 	var pos := NetClient.get_vec3(m)
-	var key := "%d:%d" % [thrower.net_id if thrower else -1, gid]
-	var g: Grenade = _ghosts.get(key)
+	var kind := "rocket" if m.get_available_bytes() > 0 and m.get_u8() == 1 else "grenade"
+	var key := "%s%d:%d" % ["r" if kind == "rocket" else "", thrower.net_id if thrower else -1, gid]
+	var g: Node = _ghosts.get(key)
 	_ghosts.erase(key)
 	if is_instance_valid(g):
 		g.queue_free()
 	# the blast: effects for everyone, damage + knockback for our own fighter (we report it)
-	game.explode(pos, thrower, 0xFFFF, false)
+	game.explode(pos, thrower, 0xFFFF, false, kind)
 
 
 func _on_match(state: int, winner: int, seconds: float) -> void:
