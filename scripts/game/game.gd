@@ -1,0 +1,331 @@
+class_name Game
+extends Node3D
+## Root of a match: builds the world, spawns fighters, owns hitscan / explosions / effects,
+## frag counting, respawns, mouse capture and the HUD + Feel Studio.
+
+static var instance: Game
+
+const BOT_NAMES := ["Pixel", "Texel", "Dither", "Raster", "Blit", "Palette",
+	"Scanline", "Bitmap", "Sprite", "Quad", "Voxel", "Nibble"]
+
+var level: LevelBuilder
+var effects: Effects
+var hud: Hud
+var studio: FeelStudio
+var player: Fighter
+var player_controller: PlayerController
+var fighters: Array[Fighter] = []
+var _dummies: Array = []   # [Fighter, spot]
+var _respawns: Array = []  # [Fighter, time_left]
+var _match_over := 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _enter_tree() -> void:
+	instance = self
+
+
+func _ready() -> void:
+	_rng.randomize()
+	InputSetup.register()
+	_build_environment()
+	level = LevelBuilder.new()
+	level.name = "Level"
+	add_child(level)
+	Arena01.build(level)
+	effects = Effects.new()
+	effects.name = "Effects"
+	add_child(effects)
+
+	hud = Hud.new()
+	add_child(hud)
+	studio = FeelStudio.new()
+	add_child(studio)
+	studio.restart_requested.connect(restart)
+
+	# local player
+	player = _make_fighter("You", 0)
+	player_controller = PlayerController.new()
+	player.add_child(player_controller)
+	player_controller.attach(player)
+	hud.bind(player, player_controller)
+
+	_spawn_dummies()
+	restart()
+
+	Tuning.changed.connect(_on_tuning)
+	Tuning.reloaded.connect(func() -> void: Engine.time_scale = Tuning.f("game.time_scale"))
+	Engine.time_scale = Tuning.f("game.time_scale")
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	hud.message("Paper Arena  -  F1 opens the Feel Studio", 4.0)
+
+	if "--autoshot" in OS.get_cmdline_user_args():
+		var shot := preload("res://scripts/dev/autoshot.gd").new()
+		add_child(shot)
+
+
+func _on_tuning(key: String) -> void:
+	if key == "game.time_scale":
+		Engine.time_scale = Tuning.f("game.time_scale")
+
+
+func _build_environment() -> void:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color("29366f")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("8a8fb8")
+	env.ambient_light_energy = 0.7
+	env.fog_enabled = true
+	env.fog_light_color = Color("29366f")
+	env.fog_density = 0.006
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-55, 35, 0)
+	sun.light_energy = 1.0
+	sun.light_color = Color("fff1e8")
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 120.0
+	add_child(sun)
+
+
+func _make_fighter(p_name: String, team: int) -> Fighter:
+	var f := Fighter.new()
+	f.name = p_name
+	add_child(f)
+	f.setup(p_name, team)
+	f.died.connect(_on_died.bind(f))
+	fighters.append(f)
+	return f
+
+
+func _spawn_dummies() -> void:
+	for spot in level.dummy_spots:
+		var f := _make_fighter("Dummy", 8)
+		f.is_dummy = true
+		f.spawn_at(spot[0], spot[1])
+		if spot[2] == "duck":
+			f.cmd.crouch = true
+		f.damaged.connect(_on_dummy_damaged.bind(f))
+		_dummies.append([f, spot])
+
+
+## (Re)start the match: rebuild bots from tuning, reset scores, respawn everyone.
+func restart() -> void:
+	for f in fighters.duplicate():
+		if f.controller is BotController:
+			fighters.erase(f)
+			f.queue_free()
+	_respawns.clear()
+	var n := Tuning.i("bots.count")
+	for k in n:
+		var b := _make_fighter(BOT_NAMES[k % BOT_NAMES.size()], k + 1)
+		var bc := BotController.new()
+		b.add_child(bc)
+		bc.attach(b)
+	for f in fighters:
+		if f.is_dummy:
+			continue
+		f.frags = 0
+		f.deaths = 0
+		_spawn(f)
+	_match_over = 0.0
+
+
+func _spawn(f: Fighter) -> void:
+	# farthest spawn from living enemies (with a bit of randomness)
+	var best: Array = level.spawns[0]
+	var best_score := -INF
+	for s in level.spawns:
+		var nearest := 1000.0
+		for o in fighters:
+			if o != f and o.alive and not o.is_dummy:
+				nearest = minf(nearest, o.global_position.distance_to(s[0]))
+		var score := nearest + _rng.randf_range(0.0, 8.0)
+		if score > best_score:
+			best_score = score
+			best = s
+	f.spawn_at(best[0] + Vector3(0, 0.05, 0), best[1])
+
+
+func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
+	if victim.is_dummy:
+		hud.feed("Dummy down (%s)" % _weapon_name(weapon_id))
+		_respawns.append([victim, 0.6])
+		return
+	var text := ""
+	if killer == null or killer == victim:
+		victim.frags -= 1
+		text = "%s blew up" % victim.display_name if weapon_id == "grenade" else "%s fell" % victim.display_name
+	else:
+		killer.frags += 1
+		text = "%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name]
+		var limit := Tuning.i("game.frag_limit")
+		if limit > 0 and killer.frags >= limit and _match_over <= 0.0:
+			_match_over = 5.0
+			hud.message("%s wins the match!" % killer.display_name, 5.0)
+	hud.feed(text)
+	_death_burst(victim)
+	_respawns.append([victim, Tuning.f("char.respawn_time")])
+
+
+func _death_burst(victim: Fighter) -> void:
+	effects.spark(victim.center(), 1.2)
+
+
+func _weapon_name(id: String) -> String:
+	if id == "grenade":
+		return "Grenade"
+	return Weapons.NAMES.get(id, id)
+
+
+func _on_dummy_damaged(amount: float, _attacker: Fighter, dummy: Fighter) -> void:
+	var l := Label3D.new()
+	l.text = str(int(round(amount)))
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.font_size = 64
+	l.pixel_size = 0.006
+	l.outline_size = 10
+	l.modulate = Color("ffec27") if amount >= 30.0 else Color.WHITE
+	add_child(l)
+	l.global_position = dummy.center() + Vector3(_rng.randf_range(-0.4, 0.4), 1.0, 0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "global_position:y", l.global_position.y + 1.2, 0.8)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)
+
+
+func _physics_process(delta: float) -> void:
+	for k in range(_respawns.size() - 1, -1, -1):
+		_respawns[k][1] -= delta
+		if _respawns[k][1] <= 0.0:
+			var f: Fighter = _respawns[k][0]
+			_respawns.remove_at(k)
+			if not is_instance_valid(f):
+				continue
+			if f.is_dummy:
+				for d in _dummies:
+					if d[0] == f:
+						f.spawn_at(d[1][0], d[1][1])
+			else:
+				_spawn(f)
+	var spin := Tuning.f("game.dummy_spin") * TAU * delta
+	for d in _dummies:
+		if d[1][2] == "spin":
+			d[0].yaw += spin
+	if _match_over > 0.0:
+		_match_over -= delta
+		if _match_over <= 0.0:
+			restart()
+
+
+# =========================================================================== combat helpers
+
+## Hitscan: world first, then pixel-perfect paper test against every fighter.
+func hitscan(shooter: Fighter, from: Vector3, dir: Vector3, max_range: float) -> Dictionary:
+	var to := from + dir * max_range
+	var q := PhysicsRayQueryParameters3D.create(from, to, Fighter.LAYER_WORLD)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var res := {}
+	var max_d := max_range
+	if not hit.is_empty():
+		max_d = from.distance_to(hit.position)
+		res = {"pos": hit.position, "normal": hit.normal, "dist": max_d}
+	for f in fighters:
+		if f == shooter or not f.alive:
+			continue
+		# cheap reject: distance from the ray to the fighter's center
+		var c := f.center()
+		var t := (c - from).dot(dir)
+		if t < -2.0 or t > max_d + 2.0:
+			continue
+		if (from + dir * t).distance_to(c) > 2.5:
+			continue
+		var h := f.paper.ray_hit(from, dir, max_d)
+		if not h.is_empty():
+			max_d = h.dist
+			res = {"pos": h.pos, "normal": -dir, "dist": h.dist, "fighter": f, "head": h.head}
+	return res
+
+
+func explode(pos: Vector3, attacker: Fighter) -> void:
+	var radius := Tuning.f("grenade.radius")
+	effects.explosion(pos, radius)
+	Sfx.play_at("explosion", pos, 0.1, 4.0)
+	var space := get_world_3d().direct_space_state
+	for f in fighters:
+		if not f.alive:
+			continue
+		# closest point on the fighter's vertical axis
+		var y := clampf(pos.y, f.global_position.y + 0.1, f.global_position.y + f.body_height() - 0.1)
+		var p := Vector3(f.global_position.x, y, f.global_position.z)
+		var dist := pos.distance_to(p)
+		if dist > radius:
+			continue
+		if dist > 0.6:
+			var q := PhysicsRayQueryParameters3D.create(pos, p, Fighter.LAYER_WORLD)
+			if not space.intersect_ray(q).is_empty():
+				continue
+		var k := 1.0 - dist / radius
+		var is_self := f == attacker
+		var dmg := lerpf(Tuning.f("grenade.min_damage"), Tuning.f("grenade.damage"), k)
+		var kb := Tuning.f("grenade.knockback") * k
+		if is_self:
+			dmg *= Tuning.f("grenade.self_damage_mult")
+			kb *= Tuning.f("grenade.self_knockback_mult")
+		var dir := (f.center() - pos)
+		if f.is_on_floor():
+			dir.y = maxf(dir.y, 0.0)   # the floor absorbs downward push - keep the useful part
+		dir = dir.normalized() if dir.length() > 0.05 else Vector3.UP
+		dir = (dir + Vector3.UP * Tuning.f("grenade.knockback_up_bias")).normalized()
+		if not f.is_dummy:
+			f.apply_knockback(dir * kb)
+		f.take_damage(dmg, attacker, "grenade")
+	if player_controller and player:
+		var d := player.global_position.distance_to(pos)
+		player_controller.add_shake(Tuning.f("grenade.shake") * clampf(1.0 - d / (radius * 4.0), 0.0, 1.0))
+
+
+func spawn_grenade(thrower: Fighter, pos: Vector3, vel: Vector3, fuse: float) -> void:
+	var g := Grenade.new()
+	g.setup(thrower, vel, fuse)
+	add_child(g)
+	g.global_position = pos
+
+
+func spawn_tracer(from: Vector3, to: Vector3, weapon_id: String) -> void:
+	effects.tracer(from, to, weapon_id)
+
+
+func spawn_decal(pos: Vector3, normal: Vector3) -> void:
+	effects.decal(pos, normal)
+
+
+func spawn_blood(pos: Vector3, _normal: Vector3) -> void:
+	effects.spark(pos, 0.3)
+
+
+# =========================================================================== input / mouse
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("studio"):
+		studio.visible = not studio.visible
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if studio.visible else Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("third_person"):
+		Tuning.set_value("camera.third_person", not Tuning.b("camera.third_person"))
+	elif event.is_action_pressed("release_mouse"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if not studio.is_over_panel(event.position):
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
