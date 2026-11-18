@@ -5,7 +5,9 @@ extends Control
 ## to see the result, go one layer up, continue. Objects (spawns, pickups, pads, ...) and Blockbench
 ## models are placed on the layer they stand on.
 ##
-## Keys: B brush, R rectangle, F fill, I pick, S select, O objects; Q / E turn the ramp;
+## Keys: B brush, R rectangle, F fill, I pick, S select, O objects; Q / E turn the ramp (objects tool:
+## turn the selected objects 90 degrees, Shift 15); arrows nudge selected objects, Shift+PgUp / PgDn move
+## them a layer up / down, Ctrl+D duplicates them, Ctrl+C / Ctrl+V copy them (in the objects tool);
 ## PgUp / PgDn (or Ctrl + wheel) change the layer; Ctrl+Z / Ctrl+Y undo / redo; Ctrl+C / Ctrl+V copy and
 ## paste the selection (on the current layer, with all layers it spans); Del clears the selection or
 ## deletes the selected objects; Ctrl+S save; F5 play.
@@ -75,6 +77,9 @@ func _ready() -> void:
 		start = "res://" + start
 	if not open_level(start):
 		new_level()
+	var dev := args.find("--dev-script")
+	if dev >= 0 and dev + 1 < args.size():
+		add_child(load(args[dev + 1]).new())
 	var shots := args.find("--editor-shots")
 	if shots >= 0 and shots + 1 < args.size():
 		_dev_shots(args[shots + 1])
@@ -391,7 +396,7 @@ func _update_status() -> void:
 		"brush", "rect", "fill":
 			what = "%s %s%s" % [surface, shape.replace("_", " "), ("  x%d layers" % brush_height) if brush_height > 1 else ""]
 		"object":
-			what = object_kind
+			what = object_kind + ("   (%d selected: drag / arrows move, Q E turn, Shift+PgUp/PgDn up/down, Ctrl+D duplicate, Ctrl+C/V copy)" % selected_objects.size() if not selected_objects.is_empty() else "   (click places, click an object selects, right click deletes)")
 	_status.text = "  %s   |   %s   |   %s   |   left: use  right: erase  middle: pan  wheel: zoom  ctrl+wheel: layer" % [tool, what, where]
 
 
@@ -843,16 +848,113 @@ func delete_object_at(w: Vector2, v: EditorLayerView) -> void:
 	view.queue_redraw()
 
 
-func move_object_to(i: int, w: Vector2) -> void:
+## Drags object i (and every other selected object with it) so i's origin is at map point w,
+## snapped to 0.5 m (`fine`: 0.1 m).
+func move_object_to(i: int, w: Vector2, fine := false) -> void:
 	var o: Dictionary = data.objects[i]
-	var step := data.cell_w * 0.5
-	var nx := _snap(w.x - data.origin.x - step, step) + data.origin.x + step
-	var nz := _snap(w.y - data.origin.z - step, step) + data.origin.z + step
-	if is_equal_approx(nx, o.pos.x) and is_equal_approx(nz, o.pos.z):
+	var step := 0.1 if fine else data.cell_w * 0.5
+	var nx := _snap(w.x - data.origin.x, step) + data.origin.x
+	var nz := _snap(w.y - data.origin.z, step) + data.origin.z
+	var d := Vector3(nx - o.pos.x, 0, nz - o.pos.z)
+	if d.length() < 0.001:
 		return
-	o.pos = Vector3(nx, o.pos.y, nz)
+	var moved := selected_objects.duplicate() if i in selected_objects else [i]
+	for k in moved:
+		if data.objects[k].has("pos"):
+			data.objects[k].pos += d
 	preview.rebuild_objects()
 	view.queue_redraw()
+	_refresh_props()
+
+
+## Arrow keys / Shift+PgUp/PgDn: moves the selected objects by `d`.
+func nudge_selected(d: Vector3) -> void:
+	if selected_objects.is_empty():
+		return
+	_snapshot()
+	for k in selected_objects:
+		if data.objects[k].has("pos"):
+			data.objects[k].pos += d
+	preview.rebuild_objects()
+	view.queue_redraw()
+	_refresh_props()
+
+
+## Q / E in the object tool: turns the selected objects around their middle (each one also turns).
+func rotate_selected(deg: float) -> void:
+	if selected_objects.is_empty():
+		return
+	_snapshot()
+	var center := Vector3.ZERO
+	for k in selected_objects:
+		center += data.objects[k].get("pos", Vector3.ZERO)
+	center /= selected_objects.size()
+	var r := deg_to_rad(deg)
+	for k in selected_objects:
+		var o: Dictionary = data.objects[k]
+		if o.has("pos"):
+			var rel: Vector3 = o.pos - center
+			o.pos = center + Vector3(rel.x * cos(r) + rel.z * sin(r), rel.y, -rel.x * sin(r) + rel.z * cos(r))
+		if o.has("yaw"):
+			o.yaw = wrapf(o.yaw + deg, -180.0, 180.0)
+		if o.has("vel"):   # jump pads: turn the launch direction too
+			var v: Vector3 = o.vel
+			o.vel = Vector3(v.x * cos(r) + v.z * sin(r), v.y, -v.x * sin(r) + v.z * cos(r))
+	preview.rebuild_objects()
+	view.queue_redraw()
+	_refresh_props()
+
+
+var _object_clipboard: Array = []
+
+
+func copy_objects() -> void:
+	_object_clipboard = []
+	for k in selected_objects:
+		_object_clipboard.append(data.objects[k].duplicate(true))
+	_toast("Copied %d objects" % _object_clipboard.size())
+
+
+## Pastes copied objects so their first one lands at the mouse, on the current layer (layout kept).
+func paste_objects(at: Vector2) -> void:
+	if _object_clipboard.is_empty():
+		return
+	_snapshot()
+	var first: Vector3 = _object_clipboard[0].get("pos", Vector3.ZERO)
+	var target := Vector3(_snap(at.x - data.origin.x, 0.5) + data.origin.x, data.layer_y(layer),
+		_snap(at.y - data.origin.z, 0.5) + data.origin.z)
+	selected_objects.clear()
+	for o in _object_clipboard:
+		var c: Dictionary = o.duplicate(true)
+		if c.has("pos"):
+			c.pos = target + (c.pos - first)
+		if c.kind == "teleporter":
+			c.name = _free_teleporter_name()
+		data.objects.append(c)
+		selected_objects.append(data.objects.size() - 1)
+	preview.rebuild_objects()
+	view.queue_redraw()
+	_refresh_props()
+
+
+func duplicate_objects() -> void:
+	if selected_objects.is_empty():
+		return
+	copy_objects()
+	var first: Vector3 = _object_clipboard[0].get("pos", Vector3.ZERO)
+	_snapshot()
+	selected_objects.clear()
+	for o in _object_clipboard:
+		var c: Dictionary = o.duplicate(true)
+		if c.has("pos"):
+			c.pos += Vector3(data.cell_w, 0, data.cell_w)
+		if c.kind == "teleporter":
+			c.name = _free_teleporter_name()
+		data.objects.append(c)
+		selected_objects.append(data.objects.size() - 1)
+	preview.rebuild_objects()
+	view.queue_redraw()
+	_refresh_props()
 
 
 # --- properties panel
@@ -1099,14 +1201,34 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is SpinBox:
 		return
+	var objects := tool == "object"
+	var fine := k.shift_pressed
 	if k.ctrl_pressed:
 		match k.keycode:
 			KEY_Z: undo()
 			KEY_Y: redo()
 			KEY_S: save()
-			KEY_C: copy_selection()
-			KEY_V: paste_at(view.hover)
+			KEY_C:
+				if objects: copy_objects()
+				else: copy_selection()
+			KEY_V:
+				if objects: paste_objects(view.screen_to_world(view.get_local_mouse_position()))
+				else: paste_at(view.hover)
+			KEY_D:
+				if objects: duplicate_objects()
 			_: return
+	elif objects and not selected_objects.is_empty() and k.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_Q, KEY_E] \
+			or objects and not selected_objects.is_empty() and k.shift_pressed and k.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		var step := 0.1 if fine else data.cell_w * 0.5
+		match k.keycode:
+			KEY_LEFT: nudge_selected(Vector3(-step, 0, 0))
+			KEY_RIGHT: nudge_selected(Vector3(step, 0, 0))
+			KEY_UP: nudge_selected(Vector3(0, 0, -step))
+			KEY_DOWN: nudge_selected(Vector3(0, 0, step))
+			KEY_Q: rotate_selected(15.0 if fine else 90.0)
+			KEY_E: rotate_selected(-15.0 if fine else -90.0)
+			KEY_PAGEUP: nudge_selected(Vector3(0, data.cell_h, 0))
+			KEY_PAGEDOWN: nudge_selected(Vector3(0, -data.cell_h, 0))
 	else:
 		match k.keycode:
 			KEY_B: set_tool("brush")

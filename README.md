@@ -62,6 +62,10 @@ It works like Tiled with layers – build a slice, go one layer up, build the ne
 - **Objects**: spawns, pickups, jump pads, dummies, signs, waypoints and **Blockbench models** – save a
   `.bbmodel` in `assets/models/` and it shows up in the list (and reloads when Blockbench saves it).
   Cubes of a model are solid unless the model is set to ghost.
+- **Building with Blockbench parts**: model houses, towers, bridges ... in Blockbench and assemble
+  them in the editor's objects tool (O): click selects (Shift+click adds), drag moves all selected
+  parts together (0.5 m steps, Alt 0.1 m), arrows nudge, Shift+PgUp/PgDn move them a layer up /
+  down, Q / E turn them 90° (Shift: 15°), Ctrl+D duplicates, Ctrl+C / Ctrl+V copy them to the mouse.
 - **Play** (F5) saves and starts the game on this level. **Bake nav** computes the bot routes.
 
 Movement and the grid fit together: 0.5 m steps you walk up, 1 m needs a jump, 1.5 m a duck jump,

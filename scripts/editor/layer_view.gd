@@ -286,7 +286,7 @@ func _gui_input(event: InputEvent) -> void:
 		if _painting != 0 and editor.tool == "brush":
 			editor.paint_cell(c, _painting < 0)
 		elif _move_obj >= 0:
-			editor.move_object_to(_move_obj, screen_to_world(event.position))
+			editor.move_object_to(_move_obj, screen_to_world(event.position), Input.is_key_pressed(KEY_ALT))
 	elif event is InputEventMouseButton:
 		grab_focus()
 		var mb: InputEventMouseButton = event
@@ -336,7 +336,9 @@ func _press(c: Vector3i, erase: bool, mb: InputEventMouseButton) -> void:
 			else:
 				var hit: int = editor.object_at(screen_to_world(mb.position), self)
 				if hit >= 0:
-					editor.select_object(hit, mb.shift_pressed)
+					# clicking one of several selected objects keeps the selection (drag them together)
+					if mb.shift_pressed or not hit in editor.selected_objects:
+						editor.select_object(hit, mb.shift_pressed)
 					editor.begin_stroke()
 					_move_obj = hit
 				else:
