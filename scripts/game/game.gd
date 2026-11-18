@@ -12,6 +12,7 @@ var level: LevelBuilder
 var nav: NavGraph            # null if the level has no baked .nav file
 var net: NetGame             # null when playing offline
 var pause_menu: PauseMenu
+var _stuck_bolts := {}       # shooter key -> Array[Bolt], oldest first
 
 ## How the menu started this match: {"mode": "offline"/"online", "level", "host", "port", "name", "color"}.
 static var launch := {}
@@ -186,12 +187,26 @@ func _make_fighter(p_name: String, team: int) -> Fighter:
 	return f
 
 
+## Loads another level in place (joining a server that runs a different one).
+func switch_level(path: String) -> void:
+	clear_stuck_bolts()
+	for d in _dummies:
+		fighters.erase(d[0])
+		d[0].queue_free()
+	_dummies.clear()
+	_respawns.clear()
+	level.load_file(path)
+	nav = NavGraph.load_for_level(level.file_path)
+	_spawn_dummies()
+
+
 ## A fighter drawn from network states (NetGame gives it a RemoteController).
 func add_remote(p_name: String, color: int) -> Fighter:
 	return _make_fighter(p_name, color)
 
 
 func remove_fighter(f: Fighter) -> void:
+	clear_stuck_bolts(f)
 	fighters.erase(f)
 	f.queue_free()
 
@@ -216,6 +231,7 @@ func restart() -> void:
 			fighters.erase(f)
 			f.queue_free()
 	_respawns = _respawns.filter(func(e: Array) -> bool: return is_instance_valid(e[0]) and e[0].is_dummy)
+	clear_stuck_bolts()
 	for node in get_children():
 		if node is Grenade and not is_instance_valid(node.thrower):
 			node.queue_free()
@@ -475,6 +491,29 @@ func spawn_bolt(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) ->
 		b.gid = net.next_grenade_id()
 		net.send_bolt(b.gid, pos, vel)
 	return b
+
+
+## Keeps the newest `crossbow.persistent_bolts` stuck bolts of every player (bolt ladders).
+func register_stuck_bolt(b: Bolt) -> void:
+	var key: int = b.shooter.get_instance_id() if is_instance_valid(b.shooter) else 0
+	var list: Array = _stuck_bolts.get(key, [])
+	list = list.filter(func(x: Bolt) -> bool: return is_instance_valid(x))
+	list.append(b)
+	while list.size() > maxi(0, Tuning.i("crossbow.persistent_bolts")):
+		var old: Bolt = list.pop_front()
+		old.queue_free()
+	_stuck_bolts[key] = list
+
+
+## Removes stuck bolts (of one shooter, or all).
+func clear_stuck_bolts(shooter: Fighter = null) -> void:
+	for key in _stuck_bolts.keys():
+		if shooter and key != shooter.get_instance_id():
+			continue
+		for b in _stuck_bolts[key]:
+			if is_instance_valid(b):
+				b.queue_free()
+		_stuck_bolts.erase(key)
 
 
 func spawn_tracer(from: Vector3, to: Vector3, weapon_id: String) -> void:

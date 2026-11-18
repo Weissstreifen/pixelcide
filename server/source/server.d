@@ -112,6 +112,7 @@ final class Client {
     ReliableIn rin;
     ReliableOut rout;
     immutable(ubyte)[][] unreliable; // queued for the next DATA (PONGs)
+    immutable(ubyte)[][] stuckBolts; // the newest BOLT_STUCK messages (as relayed), for players who join
     bool kick;                       // drop at the next tick (too many unacked messages)
     bool urgent;                     // has something to send now (reliable message, PONG, a fresh STATE)
 
@@ -138,6 +139,7 @@ void log(Args...)(string fmt, Args args) {
 }
 
 enum SLOT_REUSE_MS = 5000;
+enum STUCK_BOLTS_KEPT = 3;   // per player, like the clients' crossbow.persistent_bolts default
 
 final class Server {
     long[] slotFreedAt;            // when each slot became free
@@ -362,6 +364,7 @@ final class Server {
         send(c, msgScores());
         send(c, msgItems());
         send(c, msgMatch());
+        foreach (o; slots) if (o !is null && o !is c) foreach (b; o.stuckBolts) send(c, b);
         spawn(c);
     }
 
@@ -505,6 +508,17 @@ final class Server {
             r.u16(); r.vec3(); r.vec3();
             if (r.ok) relay(c, Msg.sBolt, m[1 .. r.pos]);
             break;
+        case Msg.boltStuck: {
+            r.u16(); r.vec3(); r.vec3();
+            if (!r.ok) break;
+            relay(c, Msg.sBoltStuck, m[1 .. r.pos]);
+            // remember the newest few so players who join later get the same ledges
+            Writer w;
+            w.u8(Msg.sBoltStuck); w.u8(c.id); w.bytes(m[1 .. r.pos]);
+            c.stuckBolts ~= w.buf.idup;
+            if (c.stuckBolts.length > STUCK_BOLTS_KEPT) c.stuckBolts = c.stuckBolts[$ - STUCK_BOLTS_KEPT .. $];
+            break;
+        }
         case Msg.pickup: {
             auto idx = r.u16();
             if (!r.ok || idx >= level.items.length || !c.alive) return;
@@ -622,7 +636,7 @@ final class Server {
         matchOver = false;
         winner = NONE;
         foreach (ref it; level.items) it.available = true;
-        foreach (c; slots) if (c !is null) { c.frags = 0; c.deaths = 0; c.alive = false; }
+        foreach (c; slots) if (c !is null) { c.frags = 0; c.deaths = 0; c.alive = false; c.stuckBolts = null; }
         foreach (c; slots) if (c !is null) spawn(c);
         broadcast(msgScores());
         broadcast(msgItems());

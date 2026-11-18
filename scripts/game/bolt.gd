@@ -1,17 +1,21 @@
 class_name Bolt
 extends Node3D
 ## A crossbow bolt: flies fast with a little drop (crossbow.gravity), tested every tick with the same
-## pixel-exact hitscan as bullets. A hit on a fighter does the crossbow's damage (one shot); a hit on the
-## world sticks there for a while. Another player's bolt online is a ghost: it only flies and sticks;
-## their own client judges the hit (favor the shooter).
+## pixel-exact hitscan as bullets. A hit on a fighter does the crossbow's damage (one shot). A bolt in a
+## wall sticks and is a small ledge you can stand on (bolt ladders); every player keeps their
+## `crossbow.persistent_bolts` newest stuck bolts, a new one removes the oldest.
+## Another player's bolt online is a ghost: it flies and waits; their BOLT_STUCK message says exactly
+## where it stuck (everyone gets the same ledges), their own client judges hits (favor the shooter).
 
 var shooter: Fighter
 var velocity := Vector3.ZERO
 var gid := 0xFFFF
 var ghost := false
 var _life := 5.0
-var _stuck := -1.0       # >= 0: stuck in a wall, seconds left
+var stuck := false
+var _wait_t := -1.0      # ghost that hit the world: waits for the shooter's BOLT_STUCK
 var _mesh: MeshInstance3D
+var _body: StaticBody3D
 
 
 func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
@@ -42,10 +46,12 @@ func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _stuck >= 0.0:
-		_stuck -= delta
-		if _stuck < 0.0:
-			queue_free()
+	if stuck:
+		return
+	if _wait_t >= 0.0:
+		_wait_t -= delta
+		if _wait_t < 0.0:
+			queue_free()   # the shooter's bolt went elsewhere (it hit someone)
 		return
 	_life -= delta
 	if _life <= 0.0:
@@ -71,9 +77,35 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	# the world: stick in it (the tip a little inside, the shaft sticking out)
-	global_position = hit.pos + dir * 0.1
-	_stuck = Tuning.f("crossbow.stick_time")
 	Sfx.play_at("bolt_hit", hit.pos, 0.1)
+	if ghost:
+		global_position = hit.pos + dir * 0.1
+		_wait_t = 2.0
+		return
+	stick(hit.pos + dir * 0.1, dir)
+	if game.net and shooter == game.player:
+		game.net.send_bolt_stuck(gid, global_position, dir)
+
+
+## Stuck in the world at `tip`, pointing along `dir`. A bolt in a wall (not the floor or ceiling) is a
+## small ledge; the game keeps only the newest few per player.
+func stick(tip: Vector3, dir: Vector3) -> void:
+	stuck = true
+	_wait_t = -1.0
+	global_position = tip
+	_face(dir)
+	if absf(dir.normalized().y) < 0.8 and Tuning.b("crossbow.standable"):
+		_body = StaticBody3D.new()
+		_body.collision_layer = Fighter.LAYER_WORLD
+		_body.collision_mask = 0
+		var cs := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(0.4, 0.1, 0.5)   # a bit wider than the bolt, so landing on it is fair
+		cs.shape = box
+		cs.position = Vector3(0, 0, 0.35)   # the part outside the wall
+		_body.add_child(cs)
+		add_child(_body)
+	Game.instance.register_stuck_bolt(self)
 
 
 func _face(dir: Vector3) -> void:

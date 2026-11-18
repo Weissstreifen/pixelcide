@@ -76,8 +76,14 @@ func _on_accepted() -> void:
 	Tuning.apply_dict(merged, true)
 	var expected := game.level.file_path.get_file().get_basename()
 	if client.level_name != expected:
-		game.hud.message("Server runs level '%s', you have '%s' loaded!" % [client.level_name, expected], 6.0)
-	elif client.level_hash != game.level.file_hash:
+		# load the server's level (same name in levels/), before any spawn or item message arrives
+		var path := "res://levels/%s.level" % client.level_name
+		if FileAccess.file_exists(path):
+			game.switch_level(path)
+		else:
+			game.hud.message("The server runs level '%s', which you don't have" % client.level_name, 8.0)
+	var loaded := game.level.file_path.get_file().get_basename()
+	if client.level_name == loaded and client.level_hash != game.level.file_hash:
 		game.hud.message("Your copy of '%s' differs from the server's" % client.level_name, 6.0)
 	else:
 		game.hud.message("Connected - %s" % client.level_name, 2.0)
@@ -203,6 +209,15 @@ func send_bolt(gid: int, pos: Vector3, vel: Vector3) -> void:
 	client.send_reliable(b.data_array)
 
 
+func send_bolt_stuck(gid: int, tip: Vector3, dir: Vector3) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(20)
+	b.put_u16(gid)
+	NetClient.put_vec3(b, tip)
+	NetClient.put_vec3(b, dir)
+	client.send_reliable(b.data_array)
+
+
 func send_rocket(gid: int, pos: Vector3, vel: Vector3) -> void:
 	var b := NetClient.buffer()
 	b.put_u8(18)
@@ -251,6 +266,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		43: _on_items(m)
 		44: _on_rocket(m)
 		45: _on_bolt(m)
+		46: _on_bolt_stuck(m)
 		51: _on_snapshot(m)
 
 
@@ -402,7 +418,26 @@ func _on_bolt(m: StreamPeerBuffer) -> void:
 	var vel := NetClient.get_vec3(m)
 	var b := game.spawn_bolt(shooter, pos, vel, true)
 	b.gid = gid
+	_ghosts["b%d:%d" % [shooter.net_id if shooter else -1, gid]] = b
 	Sfx.play_at("shot_crossbow", pos, 0.06)
+
+
+## Where another player's bolt stuck (exactly; the ledge is the same for everyone). Also sent for
+## bolts that were already there when we joined.
+func _on_bolt_stuck(m: StreamPeerBuffer) -> void:
+	var shooter := _fighter(m.get_u8())
+	var gid := m.get_u16()
+	var tip := NetClient.get_vec3(m)
+	var dir := NetClient.get_vec3(m)
+	if shooter == null or shooter == game.player:
+		return
+	var key := "b%d:%d" % [shooter.net_id, gid]
+	var b: Bolt = _ghosts.get(key)
+	_ghosts.erase(key)
+	if not is_instance_valid(b) or b.stuck:
+		b = game.spawn_bolt(shooter, tip, dir, true)
+		b.gid = gid
+	b.stick(tip, dir)
 
 
 func _on_rocket(m: StreamPeerBuffer) -> void:
@@ -430,7 +465,13 @@ func _on_explode(m: StreamPeerBuffer) -> void:
 	game.explode(pos, thrower, 0xFFFF, false, kind)
 
 
+var _match_state := 0
+
+
 func _on_match(state: int, winner: int, seconds: float) -> void:
+	if state == 0 and _match_state == 1:
+		game.clear_stuck_bolts()   # a new match starts clean
+	_match_state = state
 	if state == 1:
 		var w := _fighter(winner)
 		game.hud.message("%s wins the match!" % (w.display_name if w else "Nobody"), seconds)
