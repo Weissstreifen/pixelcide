@@ -8,6 +8,7 @@ const SHAPES := ["block", "ramp_n", "ramp_e", "ramp_s", "ramp_w"]
 const PALETTE_CHARS := "BMWGDHPFabcdefghijklmnopqrstuvwxyzACEIJKLNOQRSTUVXYZ0123456789!$%&'()*+,-/:;<=>?@[\\]^_`{|}~"
 
 var level_name := "Untitled"
+var bots := -1                    # bots offline on this level (-1 = the Feel Studio's bots.count)
 var cell_w := 1.0                 # x / z size of a cell
 var cell_h := 0.5                 # layer height
 var origin := Vector3.ZERO        # world position of the min corner of cell (0, 0, 0)
@@ -136,6 +137,7 @@ func used_bounds() -> Array:
 func duplicate_level() -> LevelData:
 	var d := LevelData.new()
 	d.level_name = level_name
+	d.bots = bots
 	d.cell_w = cell_w
 	d.cell_h = cell_h
 	d.origin = origin
@@ -201,6 +203,8 @@ static func parse(text: String) -> LevelData:
 				version = int(t[1]) if t.size() > 1 else 1
 			"name":
 				d.level_name = t[1] if t.size() > 1 else "Untitled"
+			"bots":
+				d.bots = int(t[1])
 			"cell":
 				d.cell_w = float(t[1])
 				d.cell_h = float(t[2])
@@ -273,6 +277,8 @@ func to_text() -> String:
 	var out := PackedStringArray()
 	out.append("paper_level 2")
 	out.append('name "%s"' % level_name)
+	if bots >= 0:
+		out.append("bots %d" % bots)
 	out.append("cell %s %s" % [_n(cell_w), _n(cell_h)])
 	out.append("origin " + _v(origin))
 	out.append("size %d %d %d" % [sx, sy, sz])

@@ -275,7 +275,7 @@ obj("model lighthouse.bbmodel 26 0 18 180 1")
 
 # =============================================================================== write
 pal_lines = ["tile %s %s %s" % (k, v[0], v[1]) for k, v in sorted(palette.items())]
-out = ["paper_level 2", 'name "Movement Lab"', "cell 1 0.5", "origin %g %g %g" % (OX, OY, OZ),
+out = ["paper_level 2", 'name "Movement Lab"', "bots 0", "cell 1 0.5", "origin %g %g %g" % (OX, OY, OZ),
        "size %d %d %d" % (SX, SY, SZ), ""] + pal_lines
 for y in range(SY):
     start = y * SZ * SX

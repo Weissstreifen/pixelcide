@@ -977,6 +977,9 @@ func _level_props() -> void:
 		data.level_name = t
 		_update_title())
 	_row("Name").add_child(le)
+	_num(_row("Bots"), data.bots, 1, func(v: float) -> void:
+		_snapshot()
+		data.bots = int(v), -1, 12).tooltip_text = "Bots offline on this level (-1 = Feel Studio's bots.count)"
 	var info := Label.new()
 	info.text = "%d x %d cells, %d layers\ncell %s m, layer %s m\n%d spawns, %d pickups, %d models" % [
 		data.sx, data.sz, data.sy, LevelData._n(data.cell_w), LevelData._n(data.cell_h),

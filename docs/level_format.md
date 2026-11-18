@@ -20,6 +20,7 @@ Read by the game (`scripts/levels/level_builder.gd`), the level editor (`editor/
 ```
 paper_level 2
 name "Scaffold"
+bots 0                # optional: bots offline on this level (default: the Feel Studio's bots.count)
 cell 1 0.5            # width of a cell in x and z, height of a layer (meters)
 origin -33 -1 -33     # world position of the minimum corner of cell (0, 0, 0)
 size 66 30 146        # cells in x, layers (y), cells in z
@@ -52,7 +53,7 @@ waypoint x y z                      # extra bot navigation point
 dummy x y z yaw mode                # training dummy: normal spin duck
 sign x y z yaw "text"               # floating text
 teleporter x y z name target yaw    # pad; you arrive 1.4 m in front of the pad named `target`,
-                                    # facing that pad's `yaw` ("-" = no target: an exit only)
+									# facing that pad's `yaw` ("-" = no target: an exit only)
 model file x y z yaw scale [ghost]  # Blockbench model from assets/models/<file> (.bbmodel)
 ```
 

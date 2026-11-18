@@ -218,6 +218,8 @@ func restart() -> void:
 		if node is Grenade and not is_instance_valid(node.thrower):
 			node.queue_free()
 	var n := Tuning.i("bots.count")
+	if level.data and level.data.bots >= 0:
+		n = level.data.bots   # the level says how many (e.g. none in Movement Lab)
 	for k in n:
 		var b := _make_fighter(BOT_NAMES[k % BOT_NAMES.size()], k + 1)
 		var bc := BotController.new()
