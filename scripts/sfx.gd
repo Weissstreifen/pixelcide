@@ -18,7 +18,7 @@ const SETTINGS := "user://settings.cfg"
 var muted := false
 
 ## Test and dev runs are silent: --mute, or any automated mode.
-const SILENT_ARGS := ["--mute", "--autoshot", "--soak", "--net-bot", "--net-shots", "--bake-nav"]
+const SILENT_ARGS := ["--mute", "--autoshot", "--soak", "--net-bot", "--net-shots", "--bake-nav", "--viewpoints"]
 
 
 func _ready() -> void:

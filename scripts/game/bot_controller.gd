@@ -31,6 +31,7 @@ var _leg_limit := 4.0
 var _replan_cd := 0.0
 var _chase_t := 0.0
 var _teleported := false
+var _leg_kind := "walk"
 static var stats := {}       # soak statistics: "done:<kind>", "fail:<kind>", "max_y"
 
 
@@ -218,8 +219,9 @@ func _update_nav(f: Fighter, nav: NavGraph, delta: float) -> void:
 			stats["max_y"] = maxf(stats.get("max_y", 0.0), f.global_position.y)
 			_pi += 1
 			_start_leg(nav)
-		elif _leg_t > _leg_limit or (f.is_on_floor() and d.y > 3.5 and flat < 2.0) or f.global_position.y < p.y - 4.0:
-			var fk := "fail:" + _man.kind + (":combat" if target else "") + (":fell" if f.global_position.y < p.y - 4.0 else "")
+		elif _leg_t > _leg_limit or (_leg_kind != "teleport" and ((f.is_on_floor() and d.y > 3.5 and flat < 2.0) or f.global_position.y < p.y - 4.0)):
+			var why := "timeout" if _leg_t > _leg_limit else ("under" if d.y > 3.5 else "fell")
+			var fk := "fail:%s:%s%s" % [_leg_kind, why, ":combat" if target else ""]
 			stats[fk] = stats.get(fk, 0) + 1
 			_plan(f, nav, nav.points[_path[_path.size() - 1]])   # fell off or stuck: plan again from here
 		if _pi < _path.size():
@@ -279,6 +281,12 @@ func _start_leg(nav: NavGraph) -> void:
 				kind = l[1]
 				_leg_limit = 1.5 + l[2] * 2.0
 				break
+	_leg_kind = kind
+	if kind == "teleport":
+		# stand on the pad (the node before); the teleporter takes us to the exit, then we plan again
+		_man.start("walk", nav.points[_path[_pi - 1]])
+		_leg_limit = 3.0
+		return
 	_man.start("walk" if kind == "pad" or kind == "drop" else kind, nav.points[_path[_pi]])
 
 

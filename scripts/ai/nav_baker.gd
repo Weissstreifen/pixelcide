@@ -110,7 +110,7 @@ func _make_points() -> void:
 		var ax := xf.basis.x.normalized()
 		var az := xf.basis.z.normalized()
 		var top := xf.origin + up * size.y * 0.5
-		var inset := 0.45
+		var inset := minf(0.45, minf(size.x, size.z) * 0.25)   # narrow planks keep a middle line
 		var w := size.x - inset * 2.0
 		var d := size.z - inset * 2.0
 		if w < 0.2 or d < 0.2:
@@ -124,6 +124,15 @@ func _make_points() -> void:
 				var pt := top + ax * u + az * v
 				# if it doesn't fit (a post, a wall corner), try closer to the middle of the surface
 				cands.append([pt, false, false, [pt.lerp(top, 0.5), top]])
+	# ramp tiles (stairs between floors): a point in the middle of every ramp cell
+	var d := level.data
+	if d:
+		for y in d.sy:
+			for z in d.sz:
+				for x in d.sx:
+					var ch := d.get_cell(x, y, z)
+					if ch != LevelData.AIR and d.shape_of(ch) != "block":
+						cands.append([d.cell_center(x, y, z) + Vector3(0, d.cell_h * 0.5, 0), false])
 	var capsule := CapsuleShape3D.new()
 	capsule.radius = Fighter.RADIUS
 	var h := 16 * Tuning.f("char.pixel_size")

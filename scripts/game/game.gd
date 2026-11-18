@@ -99,6 +99,8 @@ func _ready() -> void:
 	if shots_dir != "":
 		_net_shots(shots_dir)
 
+	if _arg_value("--viewpoints") != "":
+		add_child(preload("res://scripts/dev/viewpoints.gd").new())
 	if "--autoshot" in OS.get_cmdline_user_args():
 		var shot := preload("res://scripts/dev/autoshot.gd").new()
 		add_child(shot)

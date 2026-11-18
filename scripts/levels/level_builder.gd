@@ -232,6 +232,7 @@ func sign_text(pos: Vector3, text: String, yaw_deg := 0.0) -> void:
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	l.position = pos
 	l.rotation_degrees.y = yaw_deg
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y   # readable from every side
 	l.modulate = Color("ffec27")
 	l.outline_size = 8
 	_objects_root.add_child(l)
