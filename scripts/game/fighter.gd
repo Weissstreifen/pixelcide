@@ -49,6 +49,7 @@ var _bhop_grace := 0.0
 var _wall_jumps := 0
 var _wall_normal := Vector3.ZERO
 var _wall_time := 10.0
+var _wall_jump_cd := 0.0
 var _slide_t := 0.0
 var _slide_cd := 0.0
 var _mantle_cd := 0.0
@@ -451,6 +452,7 @@ func _update_movement(delta: float) -> void:
 			Sfx.play_at("land", global_position, 0.1)
 	_on_floor_prev = on_floor
 	_wall_time += delta
+	_wall_jump_cd -= delta
 	_slide_cd -= delta
 	_mantle_cd -= delta
 
@@ -496,11 +498,19 @@ func _update_movement(delta: float) -> void:
 		sliding = false
 		jumped.emit()
 		Sfx.play_at("jump", global_position, 0.08)
-	elif _jump_buffer > 0.0 and not on_floor and Tuning.b("parkour.wall_jump_enabled") \
-			and _wall_time < 0.15 and _wall_jumps < Tuning.i("parkour.wall_jump_max"):
-		velocity.y = Tuning.f("parkour.wall_jump_up")
-		velocity += _wall_normal * Tuning.f("parkour.wall_jump_push")
+	elif not on_floor and Tuning.b("parkour.wall_jump_enabled") and _wall_jumps < Tuning.i("parkour.wall_jump_max") \
+			and ((_jump_buffer > 0.0 and _find_wall(wish_dir, false)) \
+				or (cmd.jump and Tuning.b("parkour.wall_jump_hold") and _wall_jump_cd <= 0.0 and _find_wall(wish_dir, true))):
+		# off the wall: the speed away from it is the push, the speed along it mostly goes away
+		# (so jumping between two walls doesn't drift further and further)
+		var n := _wall_normal
+		var hv0 := Vector3(velocity.x, 0, velocity.z)
+		var along := hv0 - n * hv0.dot(n)
+		var keep := Tuning.f("parkour.wall_jump_keep_along")
+		var out := n * Tuning.f("parkour.wall_jump_push") + along * keep
+		velocity = Vector3(out.x, Tuning.f("parkour.wall_jump_up"), out.z)
 		_wall_jumps += 1
+		_wall_jump_cd = Tuning.f("parkour.wall_jump_cooldown")
 		_jump_buffer = 0.0
 		_wall_time = 10.0
 		_jump_cut_ready = true
@@ -601,6 +611,35 @@ func _try_step(vel: Vector3, delta: float) -> void:
 	paper.compensate(dy)   # the body rises smoothly instead of popping
 	if controller and controller.has_method("on_tuck"):
 		controller.on_tuck(dy)
+
+
+## A wall to jump off: one we touched a moment ago, or one within `parkour.wall_reach` in the
+## direction we press (strafing toward a wall is enough). Sets _wall_normal. `side_only`: only walls
+## beside us (holding jump), so pressing into a wall in front still mantles onto ledges.
+func _find_wall(wish_dir: Vector3, side_only: bool) -> bool:
+	var view := Vector3(-sin(yaw), 0, -cos(yaw))
+	if _wall_time < 0.15:
+		return not side_only or absf(view.dot(_wall_normal)) < 0.7
+	var reach := Tuning.f("parkour.wall_reach")
+	if reach <= 0.0:
+		return false
+	var dirs: Array[Vector3] = []
+	if wish_dir != Vector3.ZERO:
+		dirs.append(wish_dir)
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	if hv.length() > 0.5:
+		dirs.append(hv.normalized())
+	var col := KinematicCollision3D.new()
+	for d in dirs:
+		if test_move(global_transform, d * reach, col) and absf(col.get_normal().y) < 0.3:
+			var n := col.get_normal()
+			n.y = 0.0
+			n = n.normalized()
+			if side_only and absf(view.dot(n)) >= 0.7:
+				continue
+			_wall_normal = n
+			return true
+	return false
 
 
 func _accelerate(hv: Vector3, dir: Vector3, wish_speed: float, accel: float, delta: float) -> Vector3:
