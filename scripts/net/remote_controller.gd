@@ -11,6 +11,7 @@ const SEND_INTERVAL_MS := 1000.0 / 60.0
 var fighter: Fighter
 var net_id := -1
 var spawn_seq := -1
+var seen_spawn := false    # got a SPAWN (or the first snapshot of an already living player)
 var _states: Array = []     # dictionaries sorted by t (sender ms, unwrapped)
 var _offset := 0.0          # our ms - their ms (best estimate)
 var _offset_init := false
@@ -32,9 +33,12 @@ func attach(f: Fighter, id: int) -> void:
 	f.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 
 
-func clear() -> void:
+## A SPAWN arrived: forget the old life; only states of this spawn count from now on.
+## (_last_t and the clock wrap are kept, so late states of the old life stay rejected.)
+func on_spawn(seq: int) -> void:
+	seen_spawn = true
+	spawn_seq = seq
 	_states.clear()
-	_last_t = -1.0
 
 
 func delay_ms() -> float:
@@ -53,8 +57,7 @@ func push_state(t_raw: int, seq: int, pos: Vector3, vel: Vector3, yaw: float, pi
 		return   # old or duplicate
 	_last_t = t
 	if seq != spawn_seq:
-		spawn_seq = seq
-		_states.clear()   # respawned: never interpolate across a teleport
+		return   # from another life (late, or before its SPAWN reached us)
 	var now := float(Time.get_ticks_msec())
 	var sample := now - t
 	if not _offset_init:

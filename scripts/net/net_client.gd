@@ -43,6 +43,7 @@ var _unreliable: Array[PackedByteArray] = []
 var _dirty := false
 var _last_recv_ms := 0
 var _ping_t := 0.0
+var _keepalive_t := 0.0
 
 
 static func now_ms() -> int:
@@ -166,10 +167,11 @@ func _flush() -> void:
 	b.seek(count_pos)
 	b.put_u8(n)
 	b.seek(end)
-	b.put_u8(_unreliable.size())
-	for u in _unreliable:
-		b.put_u16(u.size())
-		b.put_data(u)
+	var u_count := mini(_unreliable.size(), 255)
+	b.put_u8(u_count)
+	for k in u_count:
+		b.put_u16(_unreliable[k].size())
+		b.put_data(_unreliable[k])
 	_unreliable.clear()
 	_udp.put_packet(b.data_array)
 
@@ -196,6 +198,13 @@ func _physics_process(delta: float) -> void:
 			if Time.get_ticks_msec() - _last_recv_ms > 5000:
 				_fail("Lost the connection to the server")
 				return
+			# at least 60 packets a second, also while dead: they carry our acks
+			_keepalive_t -= delta
+			if _keepalive_t <= 0.0:
+				_keepalive_t += 1.0 / 60.0
+				if _keepalive_t < 0.0:
+					_keepalive_t = 0.0
+				_dirty = true
 			_ping_t -= delta
 			if _ping_t <= 0.0:
 				_ping_t = 1.0

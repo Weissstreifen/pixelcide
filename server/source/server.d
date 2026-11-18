@@ -18,6 +18,7 @@ enum long RESTART_DELAY_MS = 5000;
 enum size_t MAX_UNACKED = 2000;
 enum int HITS_PER_SECOND = 60;
 enum float DAMAGE_CAP = 400;
+enum ubyte WEAPON_WORLD = 5;  // falling out of the level
 enum float SPAWN_RANDOM = 8;   // meters of randomness added to the spawn score
 enum float SPAWN_LIFT = 0.05f; // spawn y offset so feet do not start inside the floor
 
@@ -136,7 +137,10 @@ void log(Args...)(string fmt, Args args) {
     stdout.flush();
 }
 
+enum SLOT_REUSE_MS = 5000;
+
 final class Server {
+    long[] slotFreedAt;            // when each slot became free
     bool immediateStates = true;   // forward STATEs as they arrive (off: only in the 60 Hz snapshots)
     Rules rules;
     LevelInfo level;
@@ -154,6 +158,8 @@ final class Server {
         this.level = level;
         this.rules = rules;
         slots = new Client[maxPlayers];
+        slotFreedAt = new long[maxPlayers];
+        slotFreedAt[] = -SLOT_REUSE_MS - 1;
         rng = Random(unpredictableSeed);
         start = MonoTime.currTime;
         sock = new UdpSocket(AddressFamily.INET);
@@ -231,7 +237,10 @@ final class Server {
             if (c is null || !c.urgent) continue;
             c.urgent = false;
             size_t sent;
-            sendRaw(buildData(c.token, c.rin.lastHandled, c.rout.pending, c.unreliable, sent), c.addr);
+            // only messages never sent before; resends of unacked ones wait for the 60 Hz tick
+            auto fresh = c.rout.unsent();
+            sendRaw(buildData(c.token, c.rin.lastHandled, fresh, c.unreliable, sent), c.addr);
+            c.rout.markSent(fresh, sent);
             c.unreliable = null;
         }
     }
@@ -263,6 +272,7 @@ final class Server {
             c.unreliable = null;
             size_t sent;
             sendRaw(buildData(c.token, c.rin.lastHandled, c.rout.pending, unrel, sent), c.addr);
+            c.rout.markSent(c.rout.pending, sent);
         }
     }
 
@@ -328,8 +338,11 @@ final class Server {
             sendReject(from, format("protocol version %s, server speaks %s", ver, PROTOCOL_VERSION));
             return;
         }
+        // prefer slots that have been free for a while, so in-flight messages about a player who just
+        // left can't hit the newcomer
         int id = -1;
-        foreach (i, s; slots) if (s is null) { id = cast(int) i; break; }
+        foreach (i, s; slots) if (s is null && now() - slotFreedAt[i] > SLOT_REUSE_MS) { id = cast(int) i; break; }
+        if (id < 0) foreach (i, s; slots) if (s is null) { id = cast(int) i; break; }
         if (id < 0) { sendReject(from, "server full"); return; }
         auto c = new Client;
         c.id = cast(ubyte) id;
@@ -375,6 +388,7 @@ final class Server {
         if (slots[c.id] !is c) return;
         if (sendByeToIt) sendBye(c);
         slots[c.id] = null;
+        slotFreedAt[c.id] = now();
         byAddr.remove(c.addrKey);
         broadcast(msgLeave(c.id));
         log("leave: #%s \"%s\" (%s), frags %s deaths %s (%s/%s players)", c.id, c.name, why, c.frags, c.deaths,
@@ -530,6 +544,7 @@ final class Server {
         if (matchOver) return; // nobody gets hurt between MATCH over and the restart
         if (!isFinite(dmg)) return;
         dmg = max(0f, min(DAMAGE_CAP, dmg));
+        if (weapon == WEAPON_WORLD) dmg = v.health; // falling out of the world is always fatal
         v.health = max(0f, v.health - dmg);
         Writer w;
         w.u8(Msg.damage); w.u8(v.id); w.u8(attacker); w.f32(dmg); w.f32(v.health); w.u8(weapon); w.u8(head);

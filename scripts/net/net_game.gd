@@ -113,7 +113,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var b := NetClient.buffer()
 	b.put_u8(50)
-	b.put_u32(NetClient.now_ms())
+	# simulation time, not wall time: physics ticks run in bursts at the start of a frame
+	b.put_u32(int(Engine.get_physics_frames() * 1000.0 / Engine.physics_ticks_per_second) & 0xFFFFFFFF)
 	b.put_u8(spawn_seq)
 	NetClient.put_vec3(b, f.global_position)
 	NetClient.put_vec3(b, f.velocity)
@@ -308,7 +309,7 @@ func _on_spawn(m: StreamPeerBuffer) -> void:
 	else:
 		var rc := f.controller as RemoteController
 		if rc:
-			rc.clear()
+			rc.on_spawn(seq)
 		f.alive = true
 		f.visible = true
 		f.health = hp
@@ -389,11 +390,7 @@ func _on_match(state: int, winner: int, seconds: float) -> void:
 	if state == 1:
 		var w := _fighter(winner)
 		game.hud.message("%s wins the match!" % (w.display_name if w else "Nobody"), seconds)
-	else:
-		for f in game.fighters:
-			if not f.is_dummy:
-				f.frags = 0
-				f.deaths = 0
+	# scores come with SCORES (sent after a restart and on join)
 
 
 func _on_scores(m: StreamPeerBuffer) -> void:
@@ -432,7 +429,11 @@ func _on_snapshot(m: StreamPeerBuffer) -> void:
 		if f == null:
 			continue
 		f.health = hp
-		if alive and not f.alive:
+		var rc := f.controller as RemoteController
+		if alive and not f.alive and not rc.seen_spawn:
+			# someone who was alive before we joined (we never got their SPAWN)
+			rc.seen_spawn = true
+			rc.spawn_seq = seq
 			f.alive = true
 			f.visible = true
-		(f.controller as RemoteController).push_state(t, seq, pos, vel, yaw, pitch, flags, weapon, vis)
+		rc.push_state(t, seq, pos, vel, yaw, pitch, flags, weapon, vis)

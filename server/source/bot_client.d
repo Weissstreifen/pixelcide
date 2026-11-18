@@ -461,11 +461,12 @@ void scenario(ushort port, string levelPath, string rulesPath, double loss) {
     b.reliable(selfDamage(NONE, 1000, 5));
     auto ks = expectMsg(a, aMark, Msg.kill, null, 5000, "suicide KILL");
     auto d7 = damageOf(a.of(Msg.damage, aMark)[0]);
-    check(d7.amount == 400 && d7.attacker == NONE && d7.victim == b.id, format("DAMAGE %s", d7));
+    // world damage (weapon 5) is always fatal: the whole remaining health, whatever max health is
+    check(d7.amount > 0 && d7.amount <= 400 && d7.attacker == NONE && d7.victim == b.id, format("DAMAGE %s", d7));
     auto k7 = killOf(a.log[ks].msg);
     check(k7 == Kill(b.id, NONE, 5, 0, -1, 2), format("KILL %s", k7));
     waitFor(() => b.spawnSeq == 3, 5000, "B SPAWN seq 3");
-    ok("DAMAGE capped at 400, KILL %s, respawn seq 3", k7);
+    ok("world damage fatal (%s), KILL %s, respawn seq 3", d7.amount, k7);
 
     writeln("[7b] FIRE, GRENADE, EXPLODE relay");
     aMark = a.log.length;

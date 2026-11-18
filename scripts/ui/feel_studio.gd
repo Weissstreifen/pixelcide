@@ -315,6 +315,9 @@ func _process(_delta: float) -> void:
 # --------------------------------------------------------------------------- buttons
 
 func _on_save() -> void:
+	if Game.instance and Game.instance.net:
+		_status.text = "Online the server's rules are active: saving is off (changes are local and gone when you leave)"
+		return
 	var path := Tuning.save()
 	_status.text = "Saved %d changed values to %s" % [Tuning.to_dict().size(), path]
 

@@ -125,6 +125,8 @@ ubyte[] buildData(uint token, uint ack, const(Reliable)[] pending, const(immutab
     size_t u = 0;
     foreach (m; unreliable) {
         if (u == 255) break;
+        // keep packets below the usual MTU: a dropped unreliable message is replaced by a newer one
+        if (u > 0 && w.length + 2 + m.length > UNRELIABLE_LIMIT) break;
         w.u16(cast(uint) m.length);
         w.bytes(m);
         u++;
@@ -176,10 +178,26 @@ struct ReliableIn {
     }
 }
 
+/// Packets stop taking unreliable messages at this size (header and reliable part included).
+enum UNRELIABLE_LIMIT = 1400;
+
 /// Send side of the reliable channel.
 struct ReliableOut {
     uint nextSeq = 1;
     Reliable[] pending;
+    uint sentUpTo;   // highest seq sent at least once
+
+    /// The pending messages that were never sent (for urgent packets: resends wait for the tick).
+    const(Reliable)[] unsent() const {
+        size_t k = 0;
+        while (k < pending.length && cast(int)(pending[k].seq - sentUpTo) <= 0) k++;
+        return pending[k .. $];
+    }
+
+    /// Call after building a packet from `list`, which put `n` of its messages in.
+    void markSent(const(Reliable)[] list, size_t n) {
+        if (n > 0 && cast(int)(list[n - 1].seq - sentUpTo) > 0) sentUpTo = list[n - 1].seq;
+    }
 
     void push(immutable(ubyte)[] msg) { pending ~= Reliable(nextSeq++, msg); }
     /// Drops everything the other side has acked (wrap-aware: seq <= ack).
