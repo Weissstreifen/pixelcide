@@ -30,7 +30,7 @@ func setup(p_thrower: Fighter, vel: Vector3, p_fuse: float) -> void:
 	var q := QuadMesh.new()
 	q.size = Vector2(0.4, 0.4)
 	spr.mesh = q
-	spr.material_override = Tiles.sprite_material(Tiles.texture("grenade", Tiles.MISC.grenade))
+	spr.material_override = Tiles.sprite_material(Tiles.texture("grenade"))
 	spr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(spr)
 	linear_velocity = vel

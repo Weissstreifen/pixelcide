@@ -25,10 +25,10 @@ func setup(p_kind: String) -> void:
 	var tex: Texture2D
 	if kind.begins_with("weapon:"):
 		var id := kind.substr(7)
-		tex = Tiles.texture("pickup_" + id, Tiles.PICKUP[id])
+		tex = Tiles.texture("pickup_" + id)
 		q.size = Vector2(1.2, 0.6)
 	else:
-		tex = Tiles.texture(kind, Tiles.MISC[kind])
+		tex = Tiles.texture(kind)
 		q.size = Vector2(0.6, 0.6)
 	_sprite.mesh = q
 	_sprite.material_override = Tiles.sprite_material(tex, true, true)
@@ -63,7 +63,7 @@ func _on_body(body: Node) -> void:
 		"health":
 			var mx := Tuning.f("char.max_health")
 			if f.health < mx:
-				f.health = minf(mx, f.health + 25.0)
+				f.health = minf(mx, f.health + Tuning.f("game.health_amount"))
 				taken = true
 		"ammo":
 			for id in f.inventory:

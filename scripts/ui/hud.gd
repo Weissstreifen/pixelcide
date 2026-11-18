@@ -48,7 +48,7 @@ func _ready() -> void:
 	root.add_child(_vignette)
 
 	for id in Weapons.IDS:
-		_vm_tex[id] = Tiles.texture("vm_" + id, Tiles.VM[id])
+		_vm_tex[id] = Tiles.texture("vm_" + id)
 	_vm = TextureRect.new()
 	_vm.texture = _vm_tex.pistol
 	_vm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -57,7 +57,7 @@ func _ready() -> void:
 	_vm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_vm)
 	_flash = TextureRect.new()
-	_flash.texture = Tiles.texture("flash", Tiles.MISC.flash)
+	_flash.texture = Tiles.texture("flash")
 	_flash.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_flash.size = Vector2(8, 8) * VM_SCALE

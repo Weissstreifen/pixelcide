@@ -32,7 +32,7 @@ func _ready() -> void:
 	level = LevelBuilder.new()
 	level.name = "Level"
 	add_child(level)
-	Arena01.build(level)
+	level.load_file(level_path())
 	effects = Effects.new()
 	effects.name = "Effects"
 	add_child(effects)
@@ -62,6 +62,18 @@ func _ready() -> void:
 	if "--autoshot" in OS.get_cmdline_user_args():
 		var shot := preload("res://scripts/dev/autoshot.gd").new()
 		add_child(shot)
+
+
+## The level to load: `-- --level path` on the command line, else the default arena.
+static func level_path() -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--level="):
+			return a.substr(8)
+	var args := OS.get_cmdline_user_args()
+	var i := args.find("--level")
+	if i >= 0 and i + 1 < args.size():
+		return args[i + 1]
+	return "res://levels/arena_01.level"
 
 
 func _on_tuning(key: String) -> void:
@@ -202,6 +214,10 @@ func _on_dummy_damaged(amount: float, _attacker: Fighter, dummy: Fighter) -> voi
 	tw.tween_callback(l.queue_free)
 
 
+func _process(delta: float) -> void:
+	Tiles.poll(delta)
+
+
 func _physics_process(delta: float) -> void:
 	for k in range(_respawns.size() - 1, -1, -1):
 		_respawns[k][1] -= delta
@@ -335,6 +351,7 @@ func _notification(what: int) -> void:
 
 
 func _exit_tree() -> void:
+	Tiles.clear()
 	if "--soak" in OS.get_cmdline_user_args():
 		for f in fighters:
 			if is_instance_valid(f) and not f.is_dummy:

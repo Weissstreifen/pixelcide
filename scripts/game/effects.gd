@@ -14,10 +14,10 @@ func _ready() -> void:
 	_tracer_mat = StandardMaterial3D.new()
 	_tracer_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_tracer_mat.vertex_color_use_as_albedo = true
-	_decal_mat = Tiles.sprite_material(Tiles.texture("hole", Tiles.MISC.hole), false)
-	_spark_mat = Tiles.sprite_material(Tiles.texture("spark", Tiles.MISC.spark), true)
+	_decal_mat = Tiles.sprite_material(Tiles.texture("hole"), false)
+	_spark_mat = Tiles.sprite_material(Tiles.texture("spark"), true)
 	for id in ["boom1", "boom2", "boom3"]:
-		_boom_mats.append(Tiles.sprite_material(Tiles.texture(id, Tiles.MISC[id])))
+		_boom_mats.append(Tiles.sprite_material(Tiles.texture(id)))
 
 
 const TRACER_COLORS := {

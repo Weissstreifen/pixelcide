@@ -1,6 +1,6 @@
 class_name LevelBuilder
 extends Node3D
-## Builds a level from simple primitives. Level scripts (see arena_01.gd) call these helpers.
+## Builds a level from simple primitives, usually from a `.level` file (docs/level_format.md).
 ## Every surface is textured with an 8x8 tile at 1 tile per meter (world triplanar).
 
 var spawns: Array = []        # [Vector3 pos, float yaw]
@@ -9,6 +9,8 @@ var dummy_spots: Array = []   # [Vector3 pos, float yaw, String mode ("normal", 
 var pickups: Array[Pickup] = []
 var _body: StaticBody3D
 var level_name := "Untitled"
+var file_path := ""
+var file_hash := 0
 var records: PackedStringArray = []   # the level as file lines (see docs/level_format.md)
 
 
@@ -136,3 +138,72 @@ func save_file(path: String) -> void:
 	f.store_line('name "%s"' % level_name)
 	for r in records:
 		f.store_line(r)
+
+
+## Splits a level file line into tokens ("quoted" = one token, # = comment).
+static func tokenize(line: String) -> PackedStringArray:
+	var out := PackedStringArray()
+	var i := 0
+	var n := line.length()
+	while i < n:
+		var c := line[i]
+		if c == " " or c == "\t" or c == "\r":
+			i += 1
+			continue
+		if c == "#":
+			break
+		if c == '"':
+			var j := line.find('"', i + 1)
+			if j < 0:
+				j = n
+			out.append(line.substr(i + 1, j - i - 1))
+			i = j + 1
+			continue
+		var k := i
+		while k < n and line[k] != " " and line[k] != "\t" and line[k] != "\r":
+			k += 1
+		out.append(line.substr(i, k - i))
+		i = k
+	return out
+
+
+## Builds the level from a `.level` file (docs/level_format.md). Returns false if the file can't be read.
+func load_file(path: String) -> bool:
+	var text := FileAccess.get_file_as_string(path)
+	if text == "" and not FileAccess.file_exists(path):
+		push_error("level file not found: " + path)
+		return false
+	file_path = path
+	file_hash = fnv1a(text.to_utf8_buffer())
+	for line in text.split("\n"):
+		var t := tokenize(line)
+		if t.is_empty():
+			continue
+		var v := func(k: int) -> Vector3: return Vector3(float(t[k]), float(t[k + 1]), float(t[k + 2]))
+		match t[0]:
+			"name":
+				level_name = t[1] if t.size() > 1 else "Untitled"
+			"box":
+				box(v.call(1), v.call(4), t[8] if t.size() > 8 else "floor", float(t[7]))
+			"ramp":
+				ramp(v.call(1), v.call(4), float(t[7]), t[9] if t.size() > 9 else "metal", float(t[8]))
+			"pad":
+				pad(v.call(1), v.call(4), Vector2(float(t[7]), float(t[8])))
+			"spawn":
+				spawn(v.call(1), float(t[4]))
+			"waypoint":
+				waypoint(v.call(1))
+			"pickup":
+				pickup(v.call(1), t[4])
+			"dummy":
+				dummy(v.call(1), float(t[4]), t[5] if t.size() > 5 else "normal")
+			"sign":
+				sign_text(v.call(1), t[5] if t.size() > 5 else "", float(t[4]))
+	return true
+
+
+static func fnv1a(data: PackedByteArray) -> int:
+	var h := 2166136261
+	for b in data:
+		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+	return h

@@ -5,7 +5,9 @@ extends Node3D
 ## The bottom `char.flap_pixels` rows of the leg tile are a separate flap that rotates
 ## forward around a hinge when ducking (and swings while running).
 ##
-## Hit detection (ray_hit) uses the exact same planes + pixel alpha as the renderer.
+## Hit detection (ray_hit) uses the exact same planes + pixel alpha as the renderer, and so does the
+## shadow: the planes cast shadows through the same pixel test (edge-on to the sun = no shadow).
+## The sprites are assets/sprites/char_front.png and char_back.png (8x16), reloaded when they change.
 
 const W_PX := 8
 const H_PX := 16
@@ -25,7 +27,9 @@ void vertex() {
 	// Plane normal is local -Z (the character's forward). Positive side = viewer in front.
 	vec3 n = (MODELVIEW_MATRIX * vec4(0.0, 0.0, -1.0, 0.0)).xyz;
 	vec3 p = (MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	side = dot(n, -p);
+	// orthographic views (the sun's shadow pass) look along -Z, perspective views at the vertex
+	bool ortho = PROJECTION_MATRIX[3][3] != 0.0;
+	side = ortho ? n.z : dot(n, -p);
 }
 void fragment() {
 	bool front = side > 0.0;
@@ -39,10 +43,14 @@ void fragment() {
 
 static var _shader: Shader
 
+var front_sprite := "char_front"
+var back_sprite := "char_back"
+var swaps := {}
 var front_img: Image
 var back_img: Image
 var front_tex: Texture2D
 var back_tex: Texture2D
+var _revision := -1
 
 var upper: MeshInstance3D        # rows 0 .. 16-N
 var flap_pivot: Node3D
@@ -65,11 +73,13 @@ var render_layers := 1:
 			flap.layers = v
 
 
-func setup(front_rows: Array, back_rows: Array, swaps: Dictionary) -> void:
-	front_img = Tiles.image(front_rows, swaps)
-	back_img = Tiles.image(back_rows, swaps)
-	front_tex = ImageTexture.create_from_image(front_img)
-	back_tex = ImageTexture.create_from_image(back_img)
+func setup(p_front: String, p_back: String, p_swaps: Dictionary) -> void:
+	front_sprite = p_front
+	back_sprite = p_back
+	swaps = p_swaps
+	_refresh_images()
+	front_tex = Tiles.texture(front_sprite, swaps)
+	back_tex = Tiles.texture(back_sprite, swaps)
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER_CODE
@@ -77,16 +87,23 @@ func setup(front_rows: Array, back_rows: Array, swaps: Dictionary) -> void:
 	_flap_mat = _make_mat()
 	upper = MeshInstance3D.new()
 	upper.material_override = _upper_mat
-	upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(upper)
 	flap_pivot = Node3D.new()
 	add_child(flap_pivot)
 	flap = MeshInstance3D.new()
 	flap.material_override = _flap_mat
-	flap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flap_pivot.add_child(flap)
 	render_layers = render_layers
 	rebuild()
+
+
+func _refresh_images() -> void:
+	_revision = Tiles.revision
+	front_img = Tiles.image(front_sprite, swaps)
+	back_img = Tiles.image(back_sprite, swaps)
+	for img in [front_img, back_img]:
+		if img.get_width() != W_PX or img.get_height() != H_PX:
+			push_warning("character sprites must be %dx%d (two 8x8 tiles), got %dx%d" % [W_PX, H_PX, img.get_width(), img.get_height()])
 
 
 func _make_mat() -> ShaderMaterial:
@@ -100,6 +117,9 @@ func _make_mat() -> ShaderMaterial:
 ## Rebuild meshes from current tuning (pixel size / flap rows).
 func rebuild() -> void:
 	px = Tuning.f("char.pixel_size")
+	var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if Tuning.b("char.shadows") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	upper.cast_shadow = cast
+	flap.cast_shadow = cast
 	flap_n = clampi(Tuning.i("char.flap_pixels"), 1, 8)
 	var upper_rows := H_PX - flap_n
 	upper.mesh = _quad(W_PX * px, 0.0, upper_rows * px)
@@ -153,6 +173,8 @@ static func _quad(w: float, y0: float, y1: float) -> ArrayMesh:
 ## Called every frame by the owner.
 ## ducked: target duck state. speed01: horizontal speed relative to max (for swing).
 func animate(delta: float, ducked: bool, on_floor: bool, hspeed: float) -> void:
+	if _revision != Tiles.revision:
+		_refresh_images()
 	var k := 1.0 - exp(-Tuning.f("duck.anim_speed") * delta)
 	duck_t = lerpf(duck_t, 1.0 if ducked else 0.0, k)
 	vis_offset = lerpf(vis_offset, 0.0, k)
@@ -221,7 +243,7 @@ func ray_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 		col = clampi(col, 0, W_PX - 1)
 		row = clampi(row, 0, H_PX - 1)
 		var img := front_img if front else back_img
-		if img.get_pixel(col, row).a < 0.5:
+		if col >= img.get_width() or row >= img.get_height() or img.get_pixel(col, row).a < 0.5:
 			continue
 		best_d = t
 		best = {

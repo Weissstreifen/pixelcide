@@ -16,8 +16,8 @@ var _result := ""
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(380, 380)
-	_target_img = Tiles.image(Tiles.CHAR_FRONT, Tiles.team_swap(1))
-	_target_tex = ImageTexture.create_from_image(_target_img)
+	_target_img = Tiles.image("char_front", Tiles.team_swap(1))
+	_target_tex = Tiles.texture("char_front", Tiles.team_swap(1))
 	Tuning.changed.connect(func(_k: String) -> void: queue_redraw())
 	Tuning.reloaded.connect(queue_redraw)
 
@@ -38,6 +38,7 @@ func _stance_mult() -> float:
 
 
 func _draw() -> void:
+	_target_img = Tiles.image("char_front", Tiles.team_swap(1))   # cached; changes when the file does
 	var sz := size
 	var c := sz * 0.5
 	draw_rect(Rect2(Vector2.ZERO, sz), Color("0b0e1a"))

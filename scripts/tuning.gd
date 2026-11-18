@@ -112,6 +112,7 @@ func _define_all() -> void:
 	d("char.run_swing_freq", 1.3, 0, 5, 0.05, "Leg swing cycles per meter")
 	d("char.turn_speed", 0.0, 0, 60, 1, "Sprite yaw smoothing (0 = instant, faces look direction)")
 	d("char.headshot_rows", 4, 0, 8, 1, "Top rows of the upper tile that count as head")
+	d("char.shadows", true, 0, 0, 0, "Characters cast shadows shaped by their sprite pixels (gives away edge-on players)")
 	d("char.max_health", 100, 1, 500, 1, "Max health")
 	d("char.respawn_time", 2.0, 0, 10, 0.1, "Respawn delay")
 
@@ -193,6 +194,7 @@ func _define_all() -> void:
 	d("game.decal_life", 6.0, 0, 30, 0.5, "Bullet impact decal lifetime (great for checking hit patterns)")
 	d("game.tracer_life", 0.08, 0, 1, 0.01, "Tracer lifetime")
 	d("game.pickup_respawn", 15.0, 1, 120, 1, "Weapon/ammo pickup respawn time")
+	d("game.health_amount", 25.0, 1, 200, 1, "Health given by a health pickup")
 	d("game.health_respawn", 20.0, 1, 120, 1, "Health pickup respawn time")
 	d("game.volume", 0.6, 0, 1, 0.01, "Master volume")
 	d("game.dummy_spin", 0.6, 0, 5, 0.05, "Rotation speed of the spinning range dummy (rev/s)")

@@ -86,14 +86,14 @@ func _init() -> void:
 	max_slides = 6
 
 
-func setup(p_name: String, p_team: int, front_rows: Array = Tiles.CHAR_FRONT, back_rows: Array = Tiles.CHAR_BACK) -> void:
+func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprite := "char_back") -> void:
 	display_name = p_name
 	team = p_team
 	rng.randomize()
 	paper = PaperBody.new()
 	paper.name = "Paper"
 	add_child(paper)
-	paper.setup(front_rows, back_rows, Tiles.team_swap(p_team))
+	paper.setup(front_sprite, back_sprite, Tiles.team_swap(p_team))
 	capsule = CapsuleShape3D.new()
 	capsule.radius = RADIUS
 	shape_node = CollisionShape3D.new()
@@ -117,7 +117,7 @@ func setup(p_name: String, p_team: int, front_rows: Array = Tiles.CHAR_FRONT, ba
 
 
 func _on_tuning_changed(key: String) -> void:
-	if key.begins_with("char.pixel_size") or key.begins_with("char.flap_pixels"):
+	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows"]:
 		paper.rebuild()
 		_apply_shape()
 
