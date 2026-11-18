@@ -1,0 +1,5 @@
+/.dub/
+/paper_server
+/paper_bot
+/paper_server-test-*
+*.o

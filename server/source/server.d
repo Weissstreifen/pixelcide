@@ -1,0 +1,617 @@
+/// The Paper Arena match server: connections, reliable channel, match rules (docs/net_protocol.md).
+module server;
+
+import std.socket;
+import std.stdio : stdout;
+import std.format : format;
+import std.random : Random, uniform, unpredictableSeed;
+import std.math : sqrt, isFinite, PI;
+import std.algorithm : min, max;
+import std.datetime.systime : Clock;
+import core.time : MonoTime, Duration, msecs, usecs;
+
+import protocol;
+import paper.levelfile;
+
+enum long TIMEOUT_MS = 5000;
+enum long RESTART_DELAY_MS = 5000;
+enum size_t MAX_UNACKED = 2000;
+enum int HITS_PER_SECOND = 60;
+enum float DAMAGE_CAP = 400;
+enum float SPAWN_RANDOM = 8;   // meters of randomness added to the spawn score
+enum float SPAWN_LIFT = 0.05f; // spawn y offset so feet do not start inside the floor
+
+/// The rule keys the server reads itself (defaults as in the spec) plus the raw JSON sent to the clients.
+struct Rules {
+    float maxHealth = 100;
+    float respawnTime = 2;
+    int fragLimit = 25;       // 0 = endless
+    float pickupRespawn = 15;
+    float healthRespawn = 20;
+    float healthAmount = 25;
+    string json = "{}";
+}
+
+/// Parses a rules JSON object. Throws on invalid JSON or a non-object.
+Rules parseRules(string text) {
+    import std.json : parseJSON, JSONType, JSONValue;
+    auto j = parseJSON(text);
+    if (j.type != JSONType.object) throw new Exception("rules file must contain a JSON object");
+    if (text.length > ushort.max) throw new Exception("rules file is larger than 65535 bytes");
+    Rules r;
+    r.json = text;
+    double num(string key, double def) {
+        auto p = key in j.object;
+        if (p is null) return def;
+        switch (p.type) {
+        case JSONType.integer: return cast(double) p.integer;
+        case JSONType.uinteger: return cast(double) p.uinteger;
+        case JSONType.float_: return p.floating;
+        case JSONType.true_: return 1;
+        case JSONType.false_: return 0;
+        default: throw new Exception("rules key " ~ key ~ " is not a number");
+        }
+    }
+    r.maxHealth = cast(float) num("char.max_health", r.maxHealth);
+    r.respawnTime = cast(float) num("char.respawn_time", r.respawnTime);
+    r.fragLimit = cast(int) num("game.frag_limit", r.fragLimit);
+    r.pickupRespawn = cast(float) num("game.pickup_respawn", r.pickupRespawn);
+    r.healthRespawn = cast(float) num("game.health_respawn", r.healthRespawn);
+    r.healthAmount = cast(float) num("game.health_amount", r.healthAmount);
+    if (!(r.maxHealth > 0)) r.maxHealth = 1;
+    if (!(r.respawnTime >= 0)) r.respawnTime = 0;
+    return r;
+}
+
+unittest {
+    auto r = parseRules(`{"char.max_health": 150, "game.frag_limit": 3, "game.health_respawn": 2.5, "x": "y"}`);
+    assert(r.maxHealth == 150 && r.fragLimit == 3 && r.healthRespawn == 2.5f && r.respawnTime == 2);
+    assert(r.json.length > 10);
+    bool threw;
+    try parseRules("[1]"); catch (Exception) threw = true;
+    assert(threw);
+}
+
+struct SpawnPoint { float[3] pos; float yaw; } // yaw in radians
+struct Item { string kind; bool available = true; long respawnAt; }
+
+/// Spawn points and items of a level file.
+struct LevelInfo {
+    string name;     // file stem
+    uint hash;       // FNV-1a of the file bytes
+    SpawnPoint[] spawns;
+    Item[] items;
+}
+
+LevelInfo loadLevelInfo(string path, out string warning) {
+    import std.file : read;
+    import std.path : baseName, stripExtension;
+    auto bytes = cast(ubyte[]) read(path);
+    LevelInfo li;
+    li.name = baseName(path).stripExtension;
+    li.hash = fnv1a(bytes);
+    auto lv = parseLevel(cast(const(char)[]) bytes, warning);
+    foreach (ref t; lv.things) {
+        if (t.kind == ThingKind.spawn)
+            li.spawns ~= SpawnPoint([t.a.x, t.a.y + SPAWN_LIFT, t.a.z], cast(float)(t.yaw * PI / 180.0));
+        else if (t.kind == ThingKind.pickup)
+            li.items ~= Item(t.text);
+    }
+    return li;
+}
+
+final class Client {
+    ubyte id;
+    Address addr;
+    string addrKey;
+    uint token;
+    string name;
+    ubyte color;
+    long lastRecv;
+    ReliableIn rin;
+    ReliableOut rout;
+    immutable(ubyte)[][] unreliable; // queued for the next DATA (PONGs)
+    bool kick;                       // drop at the next tick (too many unacked messages)
+
+    bool alive;
+    float health = 0;
+    ubyte spawnSeq;                  // 0 = never spawned; the first SPAWN is 1
+    long respawnAt = -1;             // >= 0: respawn pending at this time
+    bool hasState;
+    ubyte[STATE_BODY_SIZE] state;
+    uint stateTime;
+    float[3] pos = [0, 0, 0];        // last known position
+    int frags, deaths;
+    long[] hitTimes;                 // accepted HIT times within the last second
+}
+
+string addrKeyOf(Address a) { return a.toAddrString() ~ ":" ~ a.toPortString(); }
+
+void log(Args...)(string fmt, Args args) {
+    import std.stdio : writeln;
+    auto t = Clock.currTime();
+    writeln(format("[%04d-%02d-%02d %02d:%02d:%02d.%03d] ", t.year, cast(int) t.month, t.day, t.hour, t.minute,
+        t.second, t.fracSecs.total!"msecs"), format(fmt, args));
+    stdout.flush();
+}
+
+final class Server {
+    Rules rules;
+    LevelInfo level;
+    Socket sock;
+    Client[] slots;
+    Client[string] byAddr;
+    Random rng;
+    MonoTime start;
+
+    bool matchOver;
+    ubyte winner = NONE;
+    long restartAt;
+
+    this(LevelInfo level, Rules rules, ushort port, int maxPlayers) {
+        this.level = level;
+        this.rules = rules;
+        slots = new Client[maxPlayers];
+        rng = Random(unpredictableSeed);
+        start = MonoTime.currTime;
+        sock = new UdpSocket(AddressFamily.INET);
+        sock.bind(new InternetAddress(InternetAddress.ADDR_ANY, port));
+        sock.blocking = false;
+    }
+
+    long now() const { return (MonoTime.currTime - start).total!"msecs"; }
+
+    // ------------------------------------------------------------------------------------- main loop
+
+    /// Runs until `stop()` returns true. Receives without blocking and ticks at 60 Hz.
+    void run(scope bool delegate() stop) {
+        enum tickUs = 1_000_000 / 60;
+        auto next = MonoTime.currTime;
+        auto set = new SocketSet();
+        ubyte[65536] buf;
+        while (!stop()) {
+            auto wait = next - MonoTime.currTime;
+            if (wait > Duration.zero) {
+                set.reset();
+                set.add(sock);
+                Socket.select(set, null, null, wait);
+            }
+            for (;;) {
+                Address from;
+                auto n = sock.receiveFrom(buf[], from);
+                if (n == Socket.ERROR || n < 0) break; // would block (or an ICMP error on Linux)
+                handlePacket(buf[0 .. n], from);
+            }
+            auto t = MonoTime.currTime;
+            if (t >= next) {
+                tick();
+                next += usecs(tickUs);
+                if (t - next > msecs(100)) next = t; // fell far behind (suspended): do not burst
+            }
+        }
+    }
+
+    /// Sends BYE to every client.
+    void shutdown() {
+        foreach (c; slots) if (c !is null) sendBye(c);
+        log("server shutting down");
+    }
+
+    // ------------------------------------------------------------------------------------- sending
+
+    void sendRaw(const(ubyte)[] pkt, Address to) {
+        sock.sendTo(pkt, to);
+    }
+
+    void sendBye(Client c) {
+        Writer w;
+        w.header(Pk.bye);
+        w.u32(c.token);
+        sendRaw(w.buf, c.addr);
+    }
+
+    void send(Client c, immutable(ubyte)[] msg) {
+        c.rout.push(msg);
+        if (c.rout.pending.length > MAX_UNACKED) c.kick = true;
+    }
+
+    /// Queues a reliable message for every client except `except`.
+    void broadcast(immutable(ubyte)[] msg, int except = -1) {
+        foreach (c; slots) if (c !is null && c.id != except) send(c, msg);
+    }
+
+    void tick() {
+        auto t = now();
+        // drops: kicked (reliable overflow) and timed out clients
+        foreach (c; slots) {
+            if (c is null) continue;
+            if (c.kick) dropClient(c, "too many unacked reliable messages", true);
+            else if (t - c.lastRecv > TIMEOUT_MS) dropClient(c, "timed out", true);
+        }
+        // respawns
+        foreach (c; slots) if (c !is null && !c.alive && c.respawnAt >= 0 && t >= c.respawnAt) spawn(c);
+        // items coming back
+        foreach (i, ref it; level.items) {
+            if (!it.available && t >= it.respawnAt) {
+                it.available = true;
+                broadcast(msgItem(cast(ushort) i, NONE));
+            }
+        }
+        // match restart
+        if (matchOver && t >= restartAt) restartMatch();
+        // one DATA per client: unacked reliables + PONGs + SNAPSHOT
+        foreach (c; slots) {
+            if (c is null) continue;
+            auto unrel = c.unreliable ~ snapshotFor(c, t);
+            c.unreliable = null;
+            size_t sent;
+            sendRaw(buildData(c.token, c.rin.lastHandled, c.rout.pending, unrel, sent), c.addr);
+        }
+    }
+
+    immutable(ubyte)[] snapshotFor(Client rc, long t) {
+        Writer w;
+        w.u8(Msg.snapshot);
+        w.u32(cast(uint) t);
+        auto nAt = w.length;
+        w.u8(0);
+        uint n = 0;
+        foreach (c; slots) {
+            if (c is null || c is rc || !c.hasState) continue;
+            w.u8(c.id);
+            w.u8(c.alive ? 1 : 0);
+            w.f32(c.health);
+            w.bytes(c.state[]);
+            n++;
+        }
+        w.patchU8(nAt, n);
+        return w.buf.idup;
+    }
+
+    // ------------------------------------------------------------------------------------- receiving
+
+    void handlePacket(const(ubyte)[] data, Address from) {
+        auto r = Reader(data);
+        auto kind = r.header();
+        if (!r.ok) return;
+        auto key = addrKeyOf(from);
+        auto pc = key in byAddr;
+        Client c = pc ? *pc : null;
+        switch (kind) {
+        case Pk.connect: onConnect(r, from, key, c); break;
+        case Pk.data:
+            if (c is null) return;
+            DataPacket p;
+            if (!parseData(r, p) || p.token != c.token) return;
+            c.lastRecv = now();
+            c.rout.acked(p.ack);
+            c.rin.receive(p.reliable, (const(ubyte)[] m) { if (slots[c.id] is c) onReliable(c, m); });
+            foreach (m; p.unreliable) onUnreliable(c, m);
+            break;
+        case Pk.bye:
+            if (c is null) return;
+            if (r.u32() != c.token || !r.ok) return;
+            dropClient(c, "left", false);
+            break;
+        default: break;
+        }
+    }
+
+    void onConnect(ref Reader r, Address from, string key, Client existing) {
+        if (existing !is null) { // the first ACCEPT may have been lost
+            existing.lastRecv = now();
+            sendAccept(existing);
+            return;
+        }
+        auto ver = r.u16();
+        auto name = r.str8();
+        auto color = r.u8();
+        if (!r.ok) return;
+        if (ver != PROTOCOL_VERSION) {
+            sendReject(from, format("protocol version %s, server speaks %s", ver, PROTOCOL_VERSION));
+            return;
+        }
+        int id = -1;
+        foreach (i, s; slots) if (s is null) { id = cast(int) i; break; }
+        if (id < 0) { sendReject(from, "server full"); return; }
+        auto c = new Client;
+        c.id = cast(ubyte) id;
+        c.addr = from;
+        c.addrKey = key;
+        do c.token = uniform!uint(rng); while (c.token == 0);
+        c.name = name.length ? name : "Player";
+        c.color = color;
+        c.lastRecv = now();
+        slots[id] = c;
+        byAddr[key] = c;
+        sendAccept(c);
+        log("join: #%s \"%s\" from %s (%s/%s players)", c.id, c.name, key, playerCount(), slots.length);
+
+        foreach (o; slots) if (o !is null) send(c, msgJoin(o)); // everyone, the new player included
+        broadcast(msgJoin(c), c.id);
+        send(c, msgScores());
+        send(c, msgItems());
+        send(c, msgMatch());
+        spawn(c);
+    }
+
+    void sendAccept(Client c) {
+        Writer w;
+        w.header(Pk.accept);
+        w.u8(c.id);
+        w.u32(c.token);
+        w.str8(level.name);
+        w.u32(level.hash);
+        w.str16(rules.json);
+        sendRaw(w.buf, c.addr);
+    }
+
+    void sendReject(Address to, string reason) {
+        Writer w;
+        w.header(Pk.reject);
+        w.str8(reason);
+        sendRaw(w.buf, to);
+        log("reject %s: %s", addrKeyOf(to), reason);
+    }
+
+    void dropClient(Client c, string why, bool sendByeToIt) {
+        if (slots[c.id] !is c) return;
+        if (sendByeToIt) sendBye(c);
+        slots[c.id] = null;
+        byAddr.remove(c.addrKey);
+        broadcast(msgLeave(c.id));
+        log("leave: #%s \"%s\" (%s), frags %s deaths %s (%s/%s players)", c.id, c.name, why, c.frags, c.deaths,
+            playerCount(), slots.length);
+    }
+
+    size_t playerCount() { size_t n; foreach (c; slots) if (c !is null) n++; return n; }
+
+    Client player(uint id) { return id < slots.length ? slots[id] : null; }
+
+    void onUnreliable(Client c, const(ubyte)[] m) {
+        auto r = Reader(m);
+        auto type = r.u8();
+        switch (type) {
+        case Msg.state:
+            if (r.remaining < STATE_BODY_SIZE) return;
+            auto body = m[1 .. 1 + STATE_BODY_SIZE];
+            auto br = Reader(body);
+            auto time = br.u32();
+            auto seq = br.u8();
+            auto pos = br.vec3();
+            if (seq != c.spawnSeq) return; // left over from before a respawn
+            if (!isFinite(pos[0]) || !isFinite(pos[1]) || !isFinite(pos[2])) return;
+            if (c.hasState && cast(int)(time - c.stateTime) <= 0) return; // older than what we have
+            c.state[] = body[];
+            c.stateTime = time;
+            c.hasState = true;
+            c.pos = pos;
+            break;
+        case Msg.ping:
+            auto t = r.u32();
+            if (!r.ok) return;
+            Writer w;
+            w.u8(Msg.pong);
+            w.u32(t);
+            c.unreliable ~= w.buf.idup;
+            break;
+        default: break; // PONG and unknown types
+        }
+    }
+
+    void onReliable(Client c, const(ubyte)[] m) {
+        auto r = Reader(m);
+        auto type = r.u8();
+        switch (type) {
+        case Msg.hit: {
+            auto target = r.u8();
+            auto dmg = r.f32();
+            auto weapon = r.u8();
+            auto head = r.u8();
+            if (!r.ok) return;
+            // rate limit: at most 60 HIT messages within any 1 s window, the excess is ignored
+            auto t = now();
+            size_t k = 0;
+            while (k < c.hitTimes.length && t - c.hitTimes[k] >= 1000) k++;
+            c.hitTimes = c.hitTimes[k .. $];
+            if (c.hitTimes.length >= HITS_PER_SECOND) return;
+            c.hitTimes ~= t;
+            auto v = player(target);
+            if (v is null || v is c || !c.alive || !v.alive) return;
+            applyDamage(v, c.id, dmg, weapon, head ? 1 : 0);
+            break;
+        }
+        case Msg.selfDamage: {
+            auto attacker = r.u8();
+            auto dmg = r.f32();
+            auto weapon = r.u8();
+            if (!r.ok || !c.alive) return;
+            // a grenade still counts after its thrower died (posthumous frags, like Quake);
+            // a thrower who left is nobody
+            if (attacker != NONE && player(attacker) is null) attacker = NONE;
+            applyDamage(c, attacker, dmg, weapon, 0);
+            break;
+        }
+        case Msg.fire: {
+            r.u8(); r.vec3();
+            auto n = r.u8();
+            foreach (i; 0 .. n) { r.vec3(); r.u8(); }
+            if (r.ok) relay(c, Msg.sFire, m[1 .. r.pos]);
+            break;
+        }
+        case Msg.grenade:
+            r.u16(); r.vec3(); r.vec3(); r.f32();
+            if (r.ok) relay(c, Msg.sGrenade, m[1 .. r.pos]);
+            break;
+        case Msg.explode:
+            r.u16(); r.vec3();
+            if (r.ok) relay(c, Msg.sExplode, m[1 .. r.pos]);
+            break;
+        case Msg.pickup: {
+            auto idx = r.u16();
+            if (!r.ok || idx >= level.items.length || !c.alive) return;
+            auto it = &level.items[idx];
+            if (!it.available) return;
+            it.available = false;
+            bool isHealth = it.kind == "health";
+            it.respawnAt = now() + cast(long)((isHealth ? rules.healthRespawn : rules.pickupRespawn) * 1000);
+            broadcast(msgItem(idx, c.id));
+            if (isHealth) {
+                c.health = min(rules.maxHealth, c.health + rules.healthAmount);
+                Writer w;
+                w.u8(Msg.health); w.u8(c.id); w.f32(c.health);
+                broadcast(w.buf.idup);
+            }
+            break;
+        }
+        case Msg.chat: {
+            auto text = r.str8();
+            if (!r.ok) return;
+            Writer w;
+            w.u8(Msg.sChat); w.u8(c.id); w.str8(text);
+            broadcast(w.buf.idup);
+            break;
+        }
+        case Msg.respawnMe:
+            if (c.alive) spawn(c); // stuck: respawn now
+            else if (c.respawnAt < 0) spawn(c);
+            // dead with a respawn pending: it happens when respawn_time is over
+            break;
+        default: break;
+        }
+    }
+
+    void relay(Client c, ubyte type, const(ubyte)[] body) {
+        Writer w;
+        w.u8(type);
+        w.u8(c.id);
+        w.bytes(body);
+        broadcast(w.buf.idup, c.id);
+    }
+
+    // ------------------------------------------------------------------------------------- rules
+
+    void applyDamage(Client v, ubyte attacker, float dmg, ubyte weapon, ubyte head) {
+        if (matchOver) return; // nobody gets hurt between MATCH over and the restart
+        if (!isFinite(dmg)) return;
+        dmg = max(0f, min(DAMAGE_CAP, dmg));
+        v.health = max(0f, v.health - dmg);
+        Writer w;
+        w.u8(Msg.damage); w.u8(v.id); w.u8(attacker); w.f32(dmg); w.f32(v.health); w.u8(weapon); w.u8(head);
+        broadcast(w.buf.idup);
+        if (v.health <= 0) kill(v, attacker, weapon);
+    }
+
+    void kill(Client v, ubyte killerId, ubyte weapon) {
+        auto k = killerId == v.id ? null : player(killerId);
+        v.alive = false;
+        v.health = 0;
+        v.deaths++;
+        if (k !is null) k.frags++;
+        else v.frags--;
+        v.respawnAt = now() + cast(long)(rules.respawnTime * 1000);
+        Writer w;
+        w.u8(Msg.kill); w.u8(v.id); w.u8(killerId); w.u8(weapon);
+        w.i16(k !is null ? k.frags : killerId == v.id ? v.frags : 0);
+        w.i16(v.frags); w.i16(v.deaths);
+        broadcast(w.buf.idup);
+        broadcast(msgScores());
+        if (k !is null) log("kill: #%s \"%s\" killed #%s \"%s\" (weapon %s), %s frags", k.id, k.name, v.id, v.name,
+            weapon, k.frags);
+        else log("kill: #%s \"%s\" died (weapon %s), %s frags", v.id, v.name, weapon, v.frags);
+        if (k !is null && rules.fragLimit > 0 && k.frags >= rules.fragLimit && !matchOver) {
+            matchOver = true;
+            winner = k.id;
+            restartAt = now() + RESTART_DELAY_MS;
+            broadcast(msgMatch());
+            log("match over: winner #%s \"%s\" with %s frags", k.id, k.name, k.frags);
+        }
+    }
+
+    /// Spawns (or respawns) a player at the spawn point farthest from the living players, plus 0-8 m randomness.
+    void spawn(Client c) {
+        auto sp = pickSpawn(c);
+        c.spawnSeq++;
+        c.alive = true;
+        c.health = rules.maxHealth;
+        c.respawnAt = -1;
+        c.hasState = false;
+        c.pos = sp.pos;
+        Writer w;
+        w.u8(Msg.spawn); w.u8(c.id); w.u8(c.spawnSeq); w.vec3(sp.pos); w.f32(sp.yaw); w.f32(c.health);
+        broadcast(w.buf.idup);
+    }
+
+    SpawnPoint pickSpawn(Client self) {
+        size_t best = 0;
+        float bestScore = -1;
+        foreach (i, ref s; level.spawns) {
+            float d = float.infinity;
+            foreach (o; slots) {
+                if (o is null || o is self || !o.alive) continue;
+                float dx = s.pos[0] - o.pos[0], dy = s.pos[1] - o.pos[1], dz = s.pos[2] - o.pos[2];
+                d = min(d, sqrt(dx * dx + dy * dy + dz * dz));
+            }
+            if (d == float.infinity) d = 0;
+            auto score = d + uniform(0f, SPAWN_RANDOM, rng);
+            if (score > bestScore) { bestScore = score; best = i; }
+        }
+        return level.spawns[best];
+    }
+
+    void restartMatch() {
+        matchOver = false;
+        winner = NONE;
+        foreach (ref it; level.items) it.available = true;
+        foreach (c; slots) if (c !is null) { c.frags = 0; c.deaths = 0; c.alive = false; }
+        foreach (c; slots) if (c !is null) spawn(c);
+        broadcast(msgScores());
+        broadcast(msgItems());
+        broadcast(msgMatch());
+        log("match restarted");
+    }
+
+    // ------------------------------------------------------------------------------------- messages
+
+    immutable(ubyte)[] msgJoin(Client c) {
+        Writer w;
+        w.u8(Msg.join); w.u8(c.id); w.str8(c.name); w.u8(c.color);
+        return w.buf.idup;
+    }
+
+    immutable(ubyte)[] msgLeave(ubyte id) { return [Msg.leave, id]; }
+
+    immutable(ubyte)[] msgItem(ushort idx, ubyte by) {
+        Writer w;
+        w.u8(Msg.item); w.u16(idx); w.u8(by);
+        return w.buf.idup;
+    }
+
+    immutable(ubyte)[] msgScores() {
+        Writer w;
+        w.u8(Msg.scores);
+        auto nAt = w.length;
+        w.u8(0);
+        uint n;
+        foreach (c; slots) if (c !is null) { w.u8(c.id); w.i16(c.frags); w.i16(c.deaths); n++; }
+        w.patchU8(nAt, n);
+        return w.buf.idup;
+    }
+
+    immutable(ubyte)[] msgItems() {
+        Writer w;
+        w.u8(Msg.items);
+        w.u16(cast(uint) level.items.length);
+        foreach (ref it; level.items) w.u8(it.available ? 1 : 0);
+        return w.buf.idup;
+    }
+
+    immutable(ubyte)[] msgMatch() {
+        Writer w;
+        w.u8(Msg.match);
+        w.u8(matchOver ? 1 : 0);
+        w.u8(matchOver ? winner : NONE);
+        w.f32(matchOver ? max(0, restartAt - now()) / 1000f : 0f);
+        return w.buf.idup;
+    }
+}

@@ -119,8 +119,9 @@ except the `camera.*` and `game.volume` keys), and reads these keys itself (defa
 `char.max_health` (100), `char.respawn_time` (2), `game.frag_limit` (25), `game.pickup_respawn` (15),
 `game.health_respawn` (20), `game.health_amount` (25).
 
-- Damage: HIT and SELF_DAMAGE are capped at 400 per message, ignored if the attacker or victim is dead or
-  not spawned.
+- Damage: HIT and SELF_DAMAGE are capped at 400 per message. A HIT is ignored if the attacker or victim is
+  dead. A SELF_DAMAGE from a grenade still counts when its thrower has died meanwhile (the frag goes to the
+  thrower); if the thrower left, nobody gets it. SCORES are also sent after every KILL.
 - Death: frags +1 for the killer, -1 for suicides (no killer or killer == victim). The server sends KILL, then
   SPAWN `respawn_time` later at the spawn point farthest from living players (plus a little randomness).
 - Frag limit: MATCH over with the winner, 5 s later scores reset (SCORES), everyone respawns, items reset (ITEMS).
