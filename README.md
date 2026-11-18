@@ -7,7 +7,7 @@ tiles. Paper has no side view: look away from someone and you turn edge-on and b
 
 Maps are parkour arenas: **easy to traverse, hard to traverse quickly**. Every spot is
 reachable with ramps, pads and the forgiving mantle. Strafe-jumping, duck-jumps, slides,
-wall jumps and grenade jumps get you there faster.
+grenade and rocket jumps get you there faster.
 
 ## Run
 
@@ -97,7 +97,7 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 ## Feel Studio (F1)
 
 Every gameplay number lives in `scripts/tuning.gd` and shows up in the studio with a slider,
-description and reset button: movement, air control, jump, duck, slide, wall jump, mantle,
+description and reset button: movement, air control, jump, duck, slide, mantle,
 camera, character sprite (pixel size, number of flapping rows, flap angle, run swing),
 every weapon stat (damage, rate, spread, bloom, recoil, recovery, pellets, pattern,
 falloff, headshots…), grenades (fuse, cook, bounce, knockback, self damage), bots, time scale.

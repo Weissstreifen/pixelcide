@@ -122,7 +122,7 @@ func _build_row(key: String) -> Control:
 	row.name = key
 	row.tooltip_text = d.desc
 	var lab := Label.new()
-	lab.text = key.get_slice(".", 1).replace("_", " ")
+	lab.text = (key.get_slice(".", 0) + ": " if key in Tuning.BLAST_KEYS else "") + key.get_slice(".", 1).replace("_", " ")
 	lab.custom_minimum_size.x = 150
 	lab.tooltip_text = "%s\n\n%s   (default: %s)" % [d.desc, key, str(d.default)]
 	lab.mouse_filter = Control.MOUSE_FILTER_PASS

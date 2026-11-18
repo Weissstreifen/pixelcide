@@ -16,7 +16,7 @@ const SECTIONS := [
 	["move", "Movement"],
 	["jump", "Jump & Air"],
 	["duck", "Crouch / Duck"],
-	["parkour", "Slide / Wall / Mantle"],
+	["parkour", "Slide / Mantle"],
 	["camera", "Camera"],
 	["char", "Character Sprite"],
 	["pistol", "Pistol"],
@@ -24,8 +24,19 @@ const SECTIONS := [
 	["shotgun", "Shotgun"],
 	["sniper", "Sniper"],
 	["grenade", "Grenade"],
+	["rocket", "Rocket Launcher"],
+	["blast", "Explosions"],
 	["bots", "Bots"],
 	["game", "Game"],
+]
+
+## The "Explosions" tab: every knockback setting in one place (they don't show in the other tabs).
+const BLAST_KEYS := [
+	"move.knockback_mult", "move.blast_speed_cap",
+	"grenade.knockback", "grenade.self_knockback_mult", "grenade.knockback_radius", "grenade.knockback_falloff",
+	"grenade.knockback_up_bias", "grenade.self_damage_mult",
+	"rocket.knockback", "rocket.self_knockback_mult", "rocket.knockback_radius", "rocket.knockback_falloff",
+	"rocket.knockback_up_bias", "rocket.self_damage_mult",
 ]
 
 const PATTERNS := ["random", "ring", "grid", "spiral"]
@@ -78,7 +89,7 @@ func _define_all() -> void:
 	d("duck.air_tuck", true, 0, 0, 0, "Crouching in air tucks the feet up (duck jump). Off = shrinks from top like ground crouch")
 	d("duck.camera_lerp", 14.0, 1, 60, 1, "Camera height smoothing when crouching")
 
-	# --- Parkour: slide / wall jump / mantle
+	# --- Parkour: slide / mantle
 	d("parkour.slide_enabled", true, 0, 0, 0, "Crouching at speed on ground starts a slide")
 	d("parkour.slide_min_speed", 6.0, 0, 20, 0.1, "Minimum horizontal speed to start a slide")
 	d("parkour.slide_boost", 2.0, 0, 10, 0.1, "Speed added when the slide starts")
@@ -86,14 +97,6 @@ func _define_all() -> void:
 	d("parkour.slide_boost_max_speed", 10.0, 0, 40, 0.5, "The slide boost doesn't push you above this speed (stops endless duck + jump chains)")
 	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")
 	d("parkour.slide_cooldown", 0.6, 0, 3, 0.05, "Time before the next slide boost")
-	d("parkour.wall_jump_enabled", true, 0, 0, 0, "Jump off walls while airborne")
-	d("parkour.wall_jump_up", 7.5, 0, 20, 0.1, "Wall jump vertical velocity")
-	d("parkour.wall_jump_push", 6.0, 0, 20, 0.1, "Wall jump push away from wall")
-	d("parkour.wall_jump_max", 6, 0, 20, 1, "Wall jumps allowed before touching ground")
-	d("parkour.wall_jump_keep_along", 0.3, 0, 1, 0.05, "Fraction of your speed along the wall kept on a wall jump (low = you stay in place between two walls)")
-	d("parkour.wall_reach", 0.4, 0, 1.5, 0.05, "A wall this close in the direction you press counts for a wall jump (no need to touch it)")
-	d("parkour.wall_jump_hold", true, 0, 0, 0, "Holding jump wall-jumps when you strafe (A / D) into a wall beside you. Off = press jump each time")
-	d("parkour.wall_jump_cooldown", 0.25, 0, 1, 0.01, "Time between wall jumps (when holding jump)")
 	d("parkour.wall_slide_gravity", 0.6, 0.1, 1, 0.05, "Gravity multiplier when falling while pressing into a wall")
 	d("parkour.mantle_enabled", true, 0, 0, 0, "Auto-climb ledges when pressing into them in air")
 	d("parkour.mantle_height", 0.9, 0, 3, 0.05, "Highest ledge (above feet) you can mantle")
@@ -335,8 +338,13 @@ func def(key: String) -> Dictionary:
 
 func keys_in(section: String) -> Array[String]:
 	var out: Array[String] = []
+	if section == "blast":
+		for k in BLAST_KEYS:
+			if _defs.has(k):
+				out.append(k)
+		return out
 	for k in _order:
-		if k.begins_with(section + "."):
+		if k.begins_with(section + ".") and not k in BLAST_KEYS:
 			out.append(k)
 	return out
 

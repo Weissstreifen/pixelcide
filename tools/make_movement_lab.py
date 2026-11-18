@@ -100,19 +100,20 @@ for x in (-3, 3):
 teleporter(0, 0, 6.5, "plaza", "tower_top", 180)   # arriving here you face south
 
 # =============================================================================== NW: parkour course
-# steps: 0.5 .. 3 m (0.5 walks, 1 jumps, 1.5 duck-jumps, 2 / 2.5 mantles, 3 = grenade or wall jump)
+# steps: 0.5 .. 3 m (0.5 walks, 1 jumps, 1.5 duck-jumps, 2 / 2.5 mantles, 3 = grenade / rocket jump)
 for i, h in enumerate([0.5, 1.0, 1.5, 2.0, 2.5, 3.0]):
     x0 = -45 + i * 5
     box(x0, x0 + 3, -45, -41, 0, h, "wood")
     sign(x0 + 1.5, h + 1.4, -40.5, "%g m" % h, 0)
 sign(-31, 4.5, -40, "steps", 0)
 
-# wall jump shaft: 2 m wide, 8 m tall, platform on top
+# rocket jump shaft: 2 m wide, 8 m tall, platform on top (rockets next to it)
 box(-14, -13, -46, -39, 0, 8, "metal")
 box(-11, -10, -46, -39, 0, 8, "metal")
 box(-14, -10, -47, -46, 0, 8, "metal")
 box(-14, -10, -46, -43, 7.5, 8, "metal")            # roof platform over the shaft end
-sign(-12, 3, -38.5, "wall jump", 0)
+sign(-12, 3, -38.5, "rocket jump", 0)
+pickup(-12, 0, -37, "weapon:rocket")
 pickup(-12, 8, -45, "health")
 
 # the pit: falls into the tunnels (floor -3.5); a ramp leads back up at its east end
