@@ -112,6 +112,7 @@ final class Client {
     ReliableOut rout;
     immutable(ubyte)[][] unreliable; // queued for the next DATA (PONGs)
     bool kick;                       // drop at the next tick (too many unacked messages)
+    bool urgent;                     // has something to send now (reliable message, PONG, a fresh STATE)
 
     bool alive;
     float health = 0;
@@ -136,6 +137,7 @@ void log(Args...)(string fmt, Args args) {
 }
 
 final class Server {
+    bool immediateStates = true;   // forward STATEs as they arrive (off: only in the 60 Hz snapshots)
     Rules rules;
     LevelInfo level;
     Socket sock;
@@ -182,6 +184,7 @@ final class Server {
                 if (n == Socket.ERROR || n < 0) break; // would block (or an ICMP error on Linux)
                 handlePacket(buf[0 .. n], from);
             }
+            flushUrgent();
             auto t = MonoTime.currTime;
             if (t >= next) {
                 tick();
@@ -212,12 +215,25 @@ final class Server {
 
     void send(Client c, immutable(ubyte)[] msg) {
         c.rout.push(msg);
+        c.urgent = true;
         if (c.rout.pending.length > MAX_UNACKED) c.kick = true;
     }
 
     /// Queues a reliable message for every client except `except`.
     void broadcast(immutable(ubyte)[] msg, int except = -1) {
         foreach (c; slots) if (c !is null && c.id != except) send(c, msg);
+    }
+
+    /// Sends what can't wait for the next tick: reliable messages (hits, kills, shots), PONGs and, with
+    /// `immediateStates`, other players' fresh STATEs. Saves up to one tick (16.7 ms) of latency.
+    void flushUrgent() {
+        foreach (c; slots) {
+            if (c is null || !c.urgent) continue;
+            c.urgent = false;
+            size_t sent;
+            sendRaw(buildData(c.token, c.rin.lastHandled, c.rout.pending, c.unreliable, sent), c.addr);
+            c.unreliable = null;
+        }
     }
 
     void tick() {
@@ -242,6 +258,7 @@ final class Server {
         // one DATA per client: unacked reliables + PONGs + SNAPSHOT
         foreach (c; slots) {
             if (c is null) continue;
+            c.urgent = false;
             auto unrel = c.unreliable ~ snapshotFor(c, t);
             c.unreliable = null;
             size_t sent;
@@ -386,6 +403,23 @@ final class Server {
             c.stateTime = time;
             c.hasState = true;
             c.pos = pos;
+            if (immediateStates) {
+                // forward at once as a snapshot with just this player
+                Writer w;
+                w.u8(Msg.snapshot);
+                w.u32(cast(uint) now());
+                w.u8(1);
+                w.u8(c.id);
+                w.u8(c.alive ? 1 : 0);
+                w.f32(c.health);
+                w.bytes(c.state[]);
+                auto snap = w.buf.idup;
+                foreach (o; slots) {
+                    if (o is null || o is c) continue;
+                    o.unreliable ~= snap;
+                    o.urgent = true;
+                }
+            }
             break;
         case Msg.ping:
             auto t = r.u32();
@@ -394,6 +428,7 @@ final class Server {
             w.u8(Msg.pong);
             w.u32(t);
             c.unreliable ~= w.buf.idup;
+            c.urgent = true;
             break;
         default: break; // PONG and unknown types
         }

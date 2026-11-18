@@ -128,7 +128,7 @@ func rebuild() -> void:
 	_upper_mat.set_shader_parameter("row_count", float(upper_rows))
 	_flap_mat.set_shader_parameter("row_start", float(upper_rows))
 	_flap_mat.set_shader_parameter("row_count", float(flap_n))
-	_apply_pose()
+	apply_pose()
 
 
 func standing_height() -> float:
@@ -183,7 +183,7 @@ func animate(delta: float, ducked: bool, on_floor: bool, hspeed: float) -> void:
 	var target_swing := clampf(hspeed / maxf(0.1, Tuning.f("move.speed")), 0.0, 1.0) if on_floor else 0.0
 	swing_amount = lerpf(swing_amount, target_swing, 1.0 - exp(-10.0 * delta))
 	flash = maxf(0.0, flash - delta * 6.0)
-	_apply_pose()
+	apply_pose()
 
 
 ## When the collision body jumps up by `dy` (air tuck), keep the visual in place.
@@ -191,7 +191,7 @@ func compensate(dy: float) -> void:
 	vis_offset -= dy
 
 
-func _apply_pose() -> void:
+func apply_pose() -> void:
 	if upper == null:
 		return
 	var hinge := flap_height() * (1.0 - duck_t) + vis_offset + 0.01

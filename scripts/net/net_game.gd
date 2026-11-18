@@ -1,0 +1,438 @@
+class_name NetGame
+extends Node
+## The online match on the client side (docs/net_protocol.md). The local fighter is simulated exactly
+## like offline and never waits for the network; this sends its state 60 times a second, turns its
+## shots into HIT claims (favor the shooter) and its grenades into GRENADE/EXPLODE, reports blast damage
+## to itself, and applies what the server decides: health, deaths, spawns, frags, pickups.
+
+const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void"]
+const NONE := 255
+## Tuning keys that stay personal online (everything else comes from the server's rules).
+const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.decal_life",
+	"game.tracer_life", "char.shadows", "sniper.zoom_sens_mult", "sniper.scope_mode"]
+
+var client: NetClient
+var game: Game
+var remotes := {}            # id -> Fighter
+var names := {}              # id -> String
+var spawn_seq := 0
+var _state_t := 0.0
+var _gid := 0
+var _ghosts := {}            # "thrower:gid" -> Grenade
+var _connected := false
+
+
+func start(p_game: Game, host: String, port: int, player_name: String, color: int) -> void:
+	game = p_game
+	client = NetClient.new()
+	client.name = "NetClient"
+	add_child(client)
+	client.accepted.connect(_on_accepted)
+	client.failed.connect(_on_failed)
+	client.message.connect(_on_message)
+	client.connect_to(host, port, player_name, color)
+	game.hud.message("Connecting to %s:%d ..." % [host, port], 10.0)
+
+
+func status_text() -> String:
+	if client == null:
+		return ""
+	match client.status:
+		NetClient.Status.CONNECTING:
+			return "connecting..."
+		NetClient.Status.CONNECTED:
+			return "ping %d ms" % int(client.rtt_ms) if client.rtt_ms >= 0.0 else "online"
+	return "offline"
+
+
+func leave() -> void:
+	if client:
+		client.close()
+	Tuning.load_saved()
+
+
+func _exit_tree() -> void:
+	if client and client.status == NetClient.Status.CONNECTED:
+		client.close()
+
+
+# =========================================================================== connection
+
+func _on_accepted() -> void:
+	_connected = true
+	print("[net] connected as #%d, level %s" % [client.my_id, client.level_name])
+	game.player.net_id = client.my_id
+	# the server's rules on top of the defaults; personal settings (camera, volume, ...) stay
+	var rules: Variant = JSON.parse_string(client.rules_json)
+	var keep := {}
+	for k in Tuning.to_dict(true):
+		if _is_personal(k):
+			keep[k] = Tuning.get_value(k)
+	var merged := keep.duplicate()
+	if rules is Dictionary:
+		for k in rules:
+			if not _is_personal(k):
+				merged[k] = rules[k]
+	Tuning.apply_dict(merged, true)
+	var expected := game.level.file_path.get_file().get_basename()
+	if client.level_name != expected:
+		game.hud.message("Server runs level '%s', you have '%s' loaded!" % [client.level_name, expected], 6.0)
+	elif client.level_hash != game.level.file_hash:
+		game.hud.message("Your copy of '%s' differs from the server's" % client.level_name, 6.0)
+	else:
+		game.hud.message("Connected - %s" % client.level_name, 2.0)
+
+
+func _is_personal(key: String) -> bool:
+	for p in PERSONAL_PREFIXES:
+		if key.begins_with(p):
+			return true
+	return false
+
+
+func _on_failed(reason: String) -> void:
+	_connected = false
+	print("[net] ", reason)
+	game.hud.message(reason + "  -  Esc for the menu", 30.0)
+	game.player.die(null, "void")
+
+
+# =========================================================================== sending
+
+func _physics_process(delta: float) -> void:
+	if not _connected or client.status != NetClient.Status.CONNECTED:
+		return
+	_state_t -= delta
+	if _state_t > 0.0:
+		return
+	_state_t += 1.0 / 60.0
+	if _state_t < 0.0:
+		_state_t = 0.0
+	var f := game.player
+	if not f.alive:
+		return
+	var b := NetClient.buffer()
+	b.put_u8(50)
+	b.put_u32(NetClient.now_ms())
+	b.put_u8(spawn_seq)
+	NetClient.put_vec3(b, f.global_position)
+	NetClient.put_vec3(b, f.velocity)
+	b.put_float(f.yaw)
+	b.put_float(f.pitch)
+	var flags := 0
+	if f.ducked: flags |= 1
+	if f.is_on_floor(): flags |= 2
+	if f.sliding: flags |= 4
+	if f.zoomed: flags |= 8
+	if f.cooking: flags |= 16
+	b.put_u8(flags)
+	b.put_u8(maxi(0, WEAPON_IDS.find(f.weapon)))
+	b.put_float(f.paper.vis_offset)
+	client.send_unreliable(b.data_array)
+
+
+static func weapon_index(id: String) -> int:
+	var i := WEAPON_IDS.find(id)
+	return i if i >= 0 else 5
+
+
+func send_hit(target: Fighter, dmg: float, weapon: String, head: bool) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(10)
+	b.put_u8(target.net_id)
+	b.put_float(dmg)
+	b.put_u8(weapon_index(weapon))
+	b.put_u8(1 if head else 0)
+	client.send_reliable(b.data_array)
+
+
+func send_self_damage(attacker: Fighter, dmg: float, weapon: String) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(11)
+	b.put_u8(attacker.net_id if attacker and attacker != game.player and attacker.net_id >= 0 else NONE)
+	b.put_float(dmg)
+	b.put_u8(weapon_index(weapon))
+	client.send_reliable(b.data_array)
+
+
+func send_fire(weapon: String, origin: Vector3, ends: Array) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(12)
+	b.put_u8(weapon_index(weapon))
+	NetClient.put_vec3(b, origin)
+	var n := mini(ends.size(), 64)
+	b.put_u8(n)
+	for k in n:
+		NetClient.put_vec3(b, ends[k][0])
+		b.put_u8(ends[k][1])
+	client.send_reliable(b.data_array)
+
+
+func next_grenade_id() -> int:
+	_gid = (_gid + 1) % 0xFFFF
+	return _gid
+
+
+func send_grenade(gid: int, pos: Vector3, vel: Vector3, fuse: float) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(13)
+	b.put_u16(gid)
+	NetClient.put_vec3(b, pos)
+	NetClient.put_vec3(b, vel)
+	b.put_float(fuse)
+	client.send_reliable(b.data_array)
+
+
+func send_explode(gid: int, pos: Vector3) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(14)
+	b.put_u16(gid)
+	NetClient.put_vec3(b, pos)
+	client.send_reliable(b.data_array)
+
+
+func request_pickup(p: Pickup) -> void:
+	var i := game.level.pickups.find(p)
+	if i < 0 or not _connected:
+		return
+	var b := NetClient.buffer()
+	b.put_u8(15)
+	b.put_u16(i)
+	client.send_reliable(b.data_array)
+
+
+# =========================================================================== receiving
+
+func _fighter(id: int) -> Fighter:
+	if id == client.my_id:
+		return game.player
+	return remotes.get(id)
+
+
+func _on_message(type: int, m: StreamPeerBuffer) -> void:
+	match type:
+		30: _on_join(m.get_u8(), NetClient.get_str8(m), m.get_u8())
+		31: _on_leave(m.get_u8())
+		32: _on_damage(m)
+		33: _on_kill(m)
+		34: _on_spawn(m)
+		35: _on_item(m.get_u16(), m.get_u8())
+		36: _on_fire(m)
+		37: _on_grenade(m)
+		38: _on_explode(m)
+		39: _on_match(m.get_u8(), m.get_u8(), m.get_float())
+		40: _on_scores(m)
+		41: _on_chat(m.get_u8(), NetClient.get_str8(m))
+		42:
+			var f := _fighter(m.get_u8())
+			if f:
+				f.health = m.get_float()
+		43: _on_items(m)
+		51: _on_snapshot(m)
+
+
+func _on_join(id: int, player_name: String, color: int) -> void:
+	names[id] = player_name
+	if id == client.my_id:
+		return
+	if remotes.has(id):
+		return
+	var f := game.add_remote(player_name, color)
+	f.net_id = id
+	var rc := RemoteController.new()
+	f.add_child(rc)
+	rc.attach(f, id)
+	f.alive = false
+	f.visible = false
+	remotes[id] = f
+	game.hud.feed("%s joined" % player_name)
+
+
+func _on_leave(id: int) -> void:
+	var f: Fighter = remotes.get(id)
+	if f:
+		game.hud.feed("%s left" % f.display_name)
+		game.remove_fighter(f)
+	remotes.erase(id)
+
+
+func _on_damage(m: StreamPeerBuffer) -> void:
+	var victim := _fighter(m.get_u8())
+	var attacker := _fighter(m.get_u8())
+	var amount := m.get_float()
+	var after := m.get_float()
+	m.get_u8()   # weapon
+	m.get_u8()   # head
+	if victim == null:
+		return
+	victim.health = after
+	if victim == game.player:
+		victim.paper.hit_flash()
+		victim.damaged.emit(amount, attacker)
+	elif attacker != game.player:
+		victim.paper.hit_flash()   # our own hits flashed already
+
+
+func _on_kill(m: StreamPeerBuffer) -> void:
+	var victim := _fighter(m.get_u8())
+	var killer := _fighter(m.get_u8())
+	var weapon: String = WEAPON_IDS[mini(m.get_u8(), WEAPON_IDS.size() - 1)]
+	var killer_frags := m.get_16()
+	var victim_frags := m.get_16()
+	var victim_deaths := m.get_16()
+	if killer and killer != victim:
+		killer.frags = killer_frags
+		if killer == game.player:
+			game.player.hit_confirmed.emit(false, true)
+	if victim:
+		victim.frags = victim_frags
+		victim.health = 0.0
+		victim.alive = true   # make sure die() runs its effects
+		victim.die(killer, weapon)
+		victim.deaths = victim_deaths
+
+
+func _on_spawn(m: StreamPeerBuffer) -> void:
+	var f := _fighter(m.get_u8())
+	var seq := m.get_u8()
+	var pos := NetClient.get_vec3(m)
+	var yaw := m.get_float()
+	var hp := m.get_float()
+	if f == null:
+		return
+	if f == game.player:
+		spawn_seq = seq
+		f.spawn_at(pos, yaw)
+		f.health = hp
+		_state_t = 0.0
+	else:
+		var rc := f.controller as RemoteController
+		if rc:
+			rc.clear()
+		f.alive = true
+		f.visible = true
+		f.health = hp
+		f.global_position = pos
+		f.yaw = yaw
+		f.ducked = false
+		f.apply_shape()
+
+
+func _on_item(index: int, by: int) -> void:
+	if index >= game.level.pickups.size():
+		return
+	var p: Pickup = game.level.pickups[index]
+	if by == NONE:
+		p.set_net_available(true)
+		return
+	p.set_net_available(false)
+	var f := _fighter(by)
+	if f == game.player:
+		p.give(f, false)
+	p.taken_by(f)
+
+
+func _on_items(m: StreamPeerBuffer) -> void:
+	var n := m.get_u16()
+	for k in n:
+		var on := m.get_u8() == 1
+		if k < game.level.pickups.size():
+			game.level.pickups[k].set_net_available(on)
+
+
+func _on_fire(m: StreamPeerBuffer) -> void:
+	var shooter := _fighter(m.get_u8())
+	var weapon: String = WEAPON_IDS[mini(m.get_u8(), 3)]
+	var origin := NetClient.get_vec3(m)
+	var n := m.get_u8()
+	var muzzle := origin
+	if shooter:
+		muzzle = shooter.eye_position() + shooter.aim_basis() * Vector3(0.12, -0.12, -0.3)
+	for k in n:
+		var end := NetClient.get_vec3(m)
+		var what := m.get_u8()
+		game.spawn_tracer(muzzle, end, weapon)
+		if what == 1:
+			game.spawn_decal(end, (origin - end).normalized())
+		elif what == 2:
+			game.spawn_blood(end, (origin - end).normalized())
+	Sfx.play_at(Weapons.SOUND[weapon], muzzle, 0.06)
+
+
+func _on_grenade(m: StreamPeerBuffer) -> void:
+	var thrower := _fighter(m.get_u8())
+	var gid := m.get_u16()
+	var pos := NetClient.get_vec3(m)
+	var vel := NetClient.get_vec3(m)
+	var fuse := m.get_float()
+	var g := game.spawn_grenade(thrower, pos, vel, fuse, true)
+	g.gid = gid
+	_ghosts["%d:%d" % [thrower.net_id if thrower else -1, gid]] = g
+	if thrower:
+		Sfx.play_at("throw", pos)
+
+
+func _on_explode(m: StreamPeerBuffer) -> void:
+	var thrower := _fighter(m.get_u8())
+	var gid := m.get_u16()
+	var pos := NetClient.get_vec3(m)
+	var key := "%d:%d" % [thrower.net_id if thrower else -1, gid]
+	var g: Grenade = _ghosts.get(key)
+	_ghosts.erase(key)
+	if is_instance_valid(g):
+		g.queue_free()
+	# the blast: effects for everyone, damage + knockback for our own fighter (we report it)
+	game.explode(pos, thrower, 0xFFFF, false)
+
+
+func _on_match(state: int, winner: int, seconds: float) -> void:
+	if state == 1:
+		var w := _fighter(winner)
+		game.hud.message("%s wins the match!" % (w.display_name if w else "Nobody"), seconds)
+	else:
+		for f in game.fighters:
+			if not f.is_dummy:
+				f.frags = 0
+				f.deaths = 0
+
+
+func _on_scores(m: StreamPeerBuffer) -> void:
+	var n := m.get_u8()
+	for k in n:
+		var f := _fighter(m.get_u8())
+		var fr := m.get_16()
+		var de := m.get_16()
+		if f:
+			f.frags = fr
+			f.deaths = de
+
+
+func _on_chat(from: int, text: String) -> void:
+	var who: String = names.get(from, "server") if from != NONE else "server"
+	game.hud.feed("%s: %s" % [who, text])
+
+
+func _on_snapshot(m: StreamPeerBuffer) -> void:
+	m.get_u32()   # server time (we interpolate in each sender's own clock)
+	var n := m.get_u8()
+	for k in n:
+		var id := m.get_u8()
+		var alive := m.get_u8() == 1
+		var hp := m.get_float()
+		var t := m.get_u32()
+		var seq := m.get_u8()
+		var pos := NetClient.get_vec3(m)
+		var vel := NetClient.get_vec3(m)
+		var yaw := m.get_float()
+		var pitch := m.get_float()
+		var flags := m.get_u8()
+		var weapon := m.get_u8()
+		var vis := m.get_float()
+		var f: Fighter = remotes.get(id)
+		if f == null:
+			continue
+		f.health = hp
+		if alive and not f.alive:
+			f.alive = true
+			f.visible = true
+		(f.controller as RemoteController).push_state(t, seq, pos, vel, yaw, pitch, flags, weapon, vis)

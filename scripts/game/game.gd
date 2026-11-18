@@ -10,6 +10,11 @@ const BOT_NAMES := ["Pixel", "Texel", "Dither", "Raster", "Blit", "Palette",
 
 var level: LevelBuilder
 var nav: NavGraph            # null if the level has no baked .nav file
+var net: NetGame             # null when playing offline
+var pause_menu: PauseMenu
+
+## How the menu started this match: {"mode": "offline"/"online", "level", "host", "port", "name", "color"}.
+static var launch := {}
 var effects: Effects
 var hud: Hud
 var studio: FeelStudio
@@ -55,25 +60,63 @@ func _ready() -> void:
 	add_child(studio)
 	studio.restart_requested.connect(restart)
 
+	pause_menu = PauseMenu.new()
+	add_child(pause_menu)
+
 	# local player
-	player = _make_fighter("You", 0)
+	var online := _online_target()
+	player = _make_fighter(str(launch.get("name", "You")), int(launch.get("color", 0)))
 	player_controller = PlayerController.new()
 	player.add_child(player_controller)
 	player_controller.attach(player)
 	hud.bind(player, player_controller)
 
+	if "--net-bot" in OS.get_cmdline_user_args():
+		# test client: the bot AI plays our fighter (camera and HUD stay)
+		var bc := BotController.new()
+		player.add_child(bc)
+		bc.attach(player)
+
 	_spawn_dummies()
-	restart()
+	if online.is_empty():
+		restart()
+	else:
+		# online: no bots; the server spawns us
+		player.alive = false
+		player.visible = false
+		net = NetGame.new()
+		net.name = "Net"
+		add_child(net)
+		net.start(self, online.host, online.port, player.display_name, player.team)
 
 	Tuning.changed.connect(_on_tuning)
 	Tuning.reloaded.connect(func() -> void: Engine.time_scale = Tuning.f("game.time_scale"))
 	Engine.time_scale = Tuning.f("game.time_scale")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	hud.message("Paper Arena  -  F1 opens the Feel Studio", 4.0)
+	if net == null:
+		hud.message("Paper Arena  -  F1 opens the Feel Studio", 4.0)
+	var shots_dir := _arg_value("--net-shots")
+	if shots_dir != "":
+		_net_shots(shots_dir)
 
 	if "--autoshot" in OS.get_cmdline_user_args():
 		var shot := preload("res://scripts/dev/autoshot.gd").new()
 		add_child(shot)
+
+
+## {"host", "port"} when this match is online (menu or `--connect host:port`), else {}.
+func _online_target() -> Dictionary:
+	var addr := _arg_value("--connect")
+	if addr == "" and launch.get("mode", "") == "online":
+		addr = "%s:%d" % [launch.get("host", "127.0.0.1"), int(launch.get("port", 27500))]
+	if addr == "":
+		return {}
+	if _arg_value("--name") != "":
+		launch["name"] = _arg_value("--name")
+	if _arg_value("--color") != "":
+		launch["color"] = int(_arg_value("--color"))
+	var parts := addr.rsplit(":", true, 1)
+	return {"host": parts[0], "port": int(parts[1]) if parts.size() > 1 else 27500}
 
 
 ## Value of a user argument given as `--name value` or `--name=value` ("" if missing).
@@ -92,6 +135,8 @@ static func level_path() -> String:
 	var p := _arg_value("--level")
 	if p == "":
 		p = _arg_value("--bake-nav")
+	if p == "":
+		p = str(launch.get("level", ""))
 	if p == "":
 		return "res://levels/arena_01.level"
 	if p.is_relative_path() and not p.begins_with("res://"):
@@ -137,6 +182,16 @@ func _make_fighter(p_name: String, team: int) -> Fighter:
 	return f
 
 
+## A fighter drawn from network states (NetGame gives it a RemoteController).
+func add_remote(p_name: String, color: int) -> Fighter:
+	return _make_fighter(p_name, color)
+
+
+func remove_fighter(f: Fighter) -> void:
+	fighters.erase(f)
+	f.queue_free()
+
+
 func _spawn_dummies() -> void:
 	for spot in level.dummy_spots:
 		var f := _make_fighter("Dummy", 8)
@@ -150,6 +205,8 @@ func _spawn_dummies() -> void:
 
 ## (Re)start the match: rebuild bots from tuning, reset scores, respawn everyone.
 func restart() -> void:
+	if net:
+		return   # the server runs online matches
 	for f in fighters.duplicate():
 		if f.controller is BotController:
 			fighters.erase(f)
@@ -193,6 +250,14 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	if victim.is_dummy:
 		hud.feed("Dummy down (%s)" % _weapon_name(weapon_id))
 		_respawns.append([victim, 0.6])
+		return
+	if net:
+		# online the server keeps score and respawns; just tell what happened
+		if killer == null or killer == victim:
+			hud.feed("%s blew up" % victim.display_name if weapon_id == "grenade" else "%s fell" % victim.display_name)
+		else:
+			hud.feed("%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name])
+		_death_burst(victim)
 		return
 	var text := ""
 	if killer == null or killer == victim:
@@ -294,14 +359,39 @@ func hitscan(shooter: Fighter, from: Vector3, dir: Vector3, max_range: float) ->
 	return res
 
 
-func explode(pos: Vector3, attacker: Fighter) -> void:
+## Damage from a shot or a blast. Offline it is applied at once. Online, hits on other players become
+## HIT claims (we show the hit marker now, the server sends the health), damage to ourselves is
+## reported to the server, and dummies stay local.
+func apply_hit(target: Fighter, dmg: float, attacker: Fighter, weapon_id: String, head: bool) -> void:
+	if net and not target.is_dummy:
+		if target.puppet:
+			if attacker == player and target.alive:
+				net.send_hit(target, dmg, weapon_id, head)
+				target.paper.hit_flash()
+				player.hit_confirmed.emit(head, false)
+		elif target == player:
+			net.send_self_damage(attacker, dmg, weapon_id)
+		return
+	target.take_damage(dmg, attacker, weapon_id, head)
+
+
+## Called by a fighter after every shot (online: tracers for the others).
+func on_fired(shooter: Fighter, weapon_id: String, from: Vector3, ends: Array) -> void:
+	if net and shooter == player:
+		net.send_fire(weapon_id, from, ends)
+
+
+## A blast. `announce`: online, our own grenades tell the others where they went off.
+func explode(pos: Vector3, attacker: Fighter, gid := 0xFFFF, announce := true) -> void:
+	if net and announce and attacker == player:
+		net.send_explode(gid, pos)
 	var radius := Tuning.f("grenade.radius")
 	effects.explosion(pos, radius)
 	Sfx.play_at("explosion", pos, 0.1, 4.0)
 	var space := get_world_3d().direct_space_state
 	for f in fighters:
-		if not f.alive:
-			continue
+		if not f.alive or f.puppet:
+			continue   # other players' own clients judge blasts on them
 		# closest point on the fighter's vertical axis
 		var y := clampf(pos.y, f.global_position.y + 0.1, f.global_position.y + f.body_height() - 0.1)
 		var p := Vector3(f.global_position.x, y, f.global_position.z)
@@ -326,17 +416,22 @@ func explode(pos: Vector3, attacker: Fighter) -> void:
 		dir = (dir + Vector3.UP * Tuning.f("grenade.knockback_up_bias")).normalized()
 		if not f.is_dummy:
 			f.apply_knockback(dir * kb)
-		f.take_damage(dmg, attacker, "grenade")
+		apply_hit(f, dmg, attacker, "grenade", false)
 	if player_controller and player:
 		var d := player.global_position.distance_to(pos)
 		player_controller.add_shake(Tuning.f("grenade.shake") * clampf(1.0 - d / (radius * 4.0), 0.0, 1.0))
 
 
-func spawn_grenade(thrower: Fighter, pos: Vector3, vel: Vector3, fuse: float) -> void:
+func spawn_grenade(thrower: Fighter, pos: Vector3, vel: Vector3, fuse: float, ghost := false) -> Grenade:
 	var g := Grenade.new()
 	g.setup(thrower, vel, fuse)
+	g.ghost = ghost
 	add_child(g)
 	g.global_position = pos
+	if net and not ghost and thrower == player:
+		g.gid = net.next_grenade_id()
+		net.send_grenade(g.gid, pos, vel, fuse)
+	return g
 
 
 func spawn_tracer(from: Vector3, to: Vector3, weapon_id: String) -> void:
@@ -361,9 +456,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("third_person"):
 		Tuning.set_value("camera.third_person", not Tuning.b("camera.third_person"))
 	elif event.is_action_pressed("release_mouse"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if pause_menu.visible:
+			pause_menu.close()
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			if not studio.visible:
+				pause_menu.open()
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		if not studio.is_over_panel(event.position):
+		if not studio.is_over_panel(event.position) and not pause_menu.visible:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()
 
@@ -373,10 +473,24 @@ func _notification(what: int) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+## Dev: a screenshot every 4 s (third person) to look at other players online.
+func _net_shots(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(dir)
+	Tuning.set_value("camera.third_person", true)
+	for k in 12:
+		await get_tree().create_timer(4.0).timeout
+		RenderingServer.force_draw()
+		get_viewport().get_texture().get_image().save_png("%s/net_%02d.png" % [dir, k])
+
+
 func _exit_tree() -> void:
 	Tiles.clear()
-	if "--soak" in OS.get_cmdline_user_args():
+	if "--soak" in OS.get_cmdline_user_args() or "--net-bot" in OS.get_cmdline_user_args():
 		for f in fighters:
 			if is_instance_valid(f) and not f.is_dummy:
 				print("[soak] %s frags=%d deaths=%d weapon=%s" % [f.display_name, f.frags, f.deaths, f.weapon])
+				if f.controller is RemoteController:
+					var rc: RemoteController = f.controller
+					print("[soak]   interp: avg delay %.1f ms, extrapolated %.1f %% of %d frames" % [
+						rc.stat_delay_sum / maxf(1, rc.stat_frames), 100.0 * rc.stat_extrap / maxf(1, rc.stat_frames), rc.stat_frames])
 		print("[soak] nav: ", BotController.stats)

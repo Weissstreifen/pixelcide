@@ -177,6 +177,8 @@ func _process(delta: float) -> void:
 	_nades.text = "Grenades %d%s" % [f.grenades, cook]
 	_frags.text = "Frags %d   Deaths %d" % [f.frags, f.deaths]
 	_speed.text = "speed %.1f m/s%s%s" % [f.hspeed(), "  DUCK" if f.ducked else "", "  SLIDE" if f.sliding else ""]
+	if Game.instance and Game.instance.net:
+		_speed.text += "    " + Game.instance.net.status_text()
 
 	# --- scoreboard
 	_score.visible = Input.is_action_pressed("scores")

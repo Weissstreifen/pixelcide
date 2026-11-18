@@ -3,6 +3,8 @@ extends RigidBody3D
 
 var thrower: Fighter
 var fuse := 1.5
+var gid := 0xFFFF          # network id (per thrower)
+var ghost := false         # another player's grenade: only shown; their EXPLODE message blows it up
 var _done := false
 var _bounce_cd := 0.0
 
@@ -40,12 +42,16 @@ func setup(p_thrower: Fighter, vel: Vector3, p_fuse: float) -> void:
 func _physics_process(delta: float) -> void:
 	fuse -= delta
 	_bounce_cd -= delta
+	if ghost:
+		if fuse < -1.0:
+			queue_free()   # the EXPLODE message got lost or the thrower left
+		return
 	if fuse <= 0.0:
 		_explode()
 
 
 func _on_body_entered(_body: Node) -> void:
-	if Tuning.b("grenade.impact_detonate"):
+	if Tuning.b("grenade.impact_detonate") and not ghost:
 		_explode()
 		return
 	if _bounce_cd <= 0.0 and linear_velocity.length() > 2.0:
@@ -57,5 +63,5 @@ func _explode() -> void:
 	if _done:
 		return
 	_done = true
-	Game.instance.explode(global_position, thrower if is_instance_valid(thrower) else null)
+	Game.instance.explode(global_position, thrower if is_instance_valid(thrower) else null, gid)
 	queue_free()

@@ -22,6 +22,10 @@ const RADIUS := 0.3
 var display_name := "Fighter"
 var team := 0
 var is_dummy := false
+var puppet := false          # drawn from network states (RemoteController), not simulated here
+var puppet_on_floor := false
+var net_id := -1
+var _void_reported := false
 var controller: Node = null
 var cmd := FighterInput.new()
 
@@ -131,6 +135,10 @@ func body_height() -> float:
 	return paper.ducked_height() if ducked else paper.standing_height()
 
 
+func apply_shape() -> void:
+	_apply_shape()
+
+
 func _apply_shape() -> void:
 	var h := body_height()
 	capsule.height = maxf(h, RADIUS * 2.0 + 0.01)
@@ -195,6 +203,7 @@ func spawn_at(pos: Vector3, p_yaw: float) -> void:
 	paper.vis_offset = 0.0
 	paper.swing_amount = 0.0
 	paper.rebuild()
+	_void_reported = false
 	reset_physics_interpolation()
 	weapon_switched.emit(weapon)
 
@@ -246,6 +255,8 @@ func launch(v: Vector3) -> void:
 # =========================================================================== tick
 
 func _physics_process(delta: float) -> void:
+	if puppet:
+		return
 	if controller and controller.has_method("update_input"):
 		controller.update_input(self, delta)
 	if not alive:
@@ -261,12 +272,17 @@ func _physics_process(delta: float) -> void:
 	head.rotation = Vector3(pitch, yaw, 0)
 	debug_mesh.visible = Tuning.b("game.show_hitboxes")
 	if global_position.y < -30.0:
-		die(self, "void")
+		if Game.instance.net and not is_dummy:
+			if not _void_reported:   # the server decides; report once per life
+				_void_reported = true
+				Game.instance.apply_hit(self, 1000.0, null, "void", false)
+		else:
+			die(self, "void")
 	cmd.clear_edges()
 
 
 func _process(delta: float) -> void:
-	if paper and alive:
+	if paper and alive and not puppet:
 		paper.animate(delta, ducked, is_on_floor(), hspeed())
 
 
@@ -673,22 +689,27 @@ func _shoot() -> void:
 	var rng_range := Weapons.stat(weapon, "range")
 	var offsets := Weapons.pattern(weapon, spread, rng)
 	var game := Game.instance
+	var ends := []   # [Vector3 end, int what (0 nothing, 1 wall, 2 fighter)] for the network
 	for off in offsets:
 		var dir := Weapons.offset_dir(aim, off)
 		var hit := game.hitscan(self, from, dir, rng_range)
 		var end_pos: Vector3 = hit.get("pos", from + dir * rng_range)
 		game.spawn_tracer(from + aim * Vector3(0.12, -0.12, -0.3), end_pos, weapon)
 		if hit.is_empty():
+			ends.append([end_pos, 0])
 			continue
 		var target: Fighter = hit.get("fighter")
 		if target:
 			var dmg := Weapons.stat(weapon, "damage") * Weapons.falloff(weapon, hit.dist)
 			if hit.head:
 				dmg *= Weapons.stat(weapon, "head_mult")
-			target.take_damage(dmg, self, weapon, hit.head)
+			game.apply_hit(target, dmg, self, weapon, hit.head)
 			game.spawn_blood(end_pos, -dir)
+			ends.append([end_pos, 2])
 		else:
 			game.spawn_decal(end_pos, hit.normal)
+			ends.append([end_pos, 1])
+	game.on_fired(self, weapon, from, ends)
 	bloom = minf(bloom + Weapons.stat(weapon, "bloom"), Weapons.stat(weapon, "bloom_max"))
 	var rp := Weapons.stat(weapon, "recoil_pitch")
 	var ry := Weapons.stat(weapon, "recoil_yaw")

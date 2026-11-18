@@ -9,12 +9,14 @@ import std.conv : to;
 import protocol;
 import server;
 
-enum usage = "Usage: paper_server --level <file.level> [--port 27500] [--rules <tuning.json>] [--max-players 16]
+enum usage = "Usage: paper_server --level <file.level> [--port 27500] [--rules <tuning.json>] [--max-players 16] [--batch-states]
 
   --level <path>       level file to play (required), e.g. ../levels/arena_01.level
   --port <n>           UDP port (default 27500)
   --rules <path>       JSON object with tuning overrides, sent to every client (default: none, sends {})
   --max-players <n>    player slots, 1-254 (default 16)
+  --batch-states       send other players' states only in the 60 Hz snapshots (less traffic, up to
+                       16 ms more latency); by default they are forwarded the moment they arrive
   --help               show this text";
 
 private __gshared bool stopRequested;
@@ -25,10 +27,11 @@ int main(string[] args) {
     string levelPath, rulesPath;
     ushort port = DEFAULT_PORT;
     int maxPlayers = 16;
+    bool batchStates = false;
     bool help;
     try {
         getopt(args, std.getopt.config.passThrough,
-            "level", &levelPath, "port", &port, "rules", &rulesPath, "max-players", &maxPlayers, "help|h", &help);
+            "level", &levelPath, "port", &port, "rules", &rulesPath, "max-players", &maxPlayers, "batch-states", &batchStates, "help|h", &help);
     } catch (Exception e) {
         stderr.writeln("error: ", e.msg, "\n\n", usage);
         return 2;
@@ -55,6 +58,7 @@ int main(string[] args) {
     Server srv;
     try srv = new Server(level, rules, port, maxPlayers);
     catch (Exception e) { stderr.writeln("error: cannot open UDP port ", port, ": ", e.msg); return 1; }
+    srv.immediateStates = !batchStates;
 
     import core.stdc.signal : signal, SIGINT, SIGTERM;
     signal(SIGINT, &onSignal);
