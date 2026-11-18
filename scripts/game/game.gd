@@ -99,6 +99,8 @@ func _ready() -> void:
 	if shots_dir != "":
 		_net_shots(shots_dir)
 
+	if _arg_value("--dev-script") != "":   # dev: run a one-off test script (a Node script) in this match
+		add_child(load(_arg_value("--dev-script")).new())
 	if _arg_value("--viewpoints") != "":
 		add_child(preload("res://scripts/dev/viewpoints.gd").new())
 	if "--autoshot" in OS.get_cmdline_user_args():
