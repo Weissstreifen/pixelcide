@@ -12,9 +12,52 @@ wall jumps and grenade jumps get you there faster.
 ## Run
 
 ```
-godot --path .            # play
-godot --path . --editor   # edit
+godot --path .                                   # main menu: offline vs bots, or join a server
+godot --path . -- --level levels/arena_01.level  # straight into a level (offline)
+godot --path . -- --connect host:27500 --name Me # straight onto a server
+godot --path . --editor                          # Godot editor
 ```
+
+## Multiplayer
+
+The dedicated server is written in D (openD) and lives in `server/` (see `server/README.md`):
+
+```
+cd server && dub build
+./paper_server --level ../levels/arena_01.level [--port 27500] [--rules ../data/tuning.json]
+```
+
+Players join from the main menu with `host:port`. The netcode is built so a good connection
+feels like playing offline (details in `docs/net_protocol.md`):
+
+- your movement is simulated on your machine and never waits for the server;
+- shots are judged by the shooter against what they see (hit marker at once);
+- grenade blasts are judged by the player they hit, so knockback is instant too;
+- the server owns health, frags, respawns and pickups, and forwards states, hits and shots the
+  moment they arrive;
+- other players are drawn ~25 ms behind their newest state on a LAN (adaptive to jitter),
+  extrapolated for up to 100 ms when a packet is late.
+
+The server's `--rules` file (a Feel Studio save) is sent to every client; camera, volume and a
+few other personal settings stay your own. The ping is shown under the speed in the HUD.
+
+## Levels and the level editor
+
+Levels are text files in `levels/*.level` (format: `docs/level_format.md`), shared by the game,
+the server and the level editor in `editor/` (D + Parin + parin_kit's studio shell, see
+`editor/README.md`; parin_kit must be checked out next to this repo).
+
+Bots follow a navigation graph `levels/<name>.nav`. Bake it after changing a level (the editor
+has a button for it):
+
+```
+godot --headless --path . --fixed-fps 120 -- --bake-nav levels/arena_01.level
+```
+
+The baker puts points on every walkable surface and tests every nearby pair with real fighters
+and the real movement code (walk, jump, duck jump, jump pads), keeping only what worked. Bots
+plan with A* over it, go for health and weapons they need, and run the parkour routes.
+Re-bake after changing movement tuning.
 
 ## Controls
 
@@ -31,7 +74,7 @@ godot --path . --editor   # edit
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
 | F2 | third person (look at your own paper body) |
-| Esc | release mouse (click the game to capture again) |
+| Esc | menu (resume, Feel Studio, leave, quit) |
 
 ## Feel Studio (F1)
 
@@ -68,9 +111,21 @@ falloff, headshots…), grenades (fuse, cook, bounce, knockback, self damage), b
 
 ## Art
 
-All art is text in `scripts/art/tiles.gd` – one char per pixel, PICO-8-like palette,
-dimensions must be multiples of 8. Team colors are palette swaps of `c`. Level surfaces are
-8x8 tiles mapped at 1 tile per meter. Sounds are synthesized at startup (`scripts/sfx.gd`).
+Every sprite is its own PNG in `assets/sprites/` – draw them in Aseprite (export PNG) or any
+pixel editor. Width and height must be multiples of 8. **The running game watches the files**
+and swaps in a changed sprite within half a second.
+
+| File | Size | What |
+|---|---|---|
+| `char_front.png`, `char_back.png` | 8x16 | the character, front and back side |
+| `vm_pistol/mg/shotgun/sniper/hand.png` | 16x16 | first-person weapons |
+| `pickup_<weapon>.png` | 16x8 | weapon pickups |
+| `health.png`, `ammo.png`, `grenade.png` | 8x8 | items |
+| `hole.png`, `spark.png`, `flash.png`, `boom1-3.png` | 8x8 | effects |
+| `surface_<name>.png` | 8x8 (or 16, ...) | level surfaces, 8 px per meter; any new file is a new surface |
+
+Pixels of exactly `#29adff` in the character sprites become the player's color. Shadows are cast
+by the same pixels (`char.shadows`). Sounds are synthesized at startup (`scripts/sfx.gd`).
 
 ## Code map
 
@@ -85,16 +140,24 @@ dimensions must be multiples of 8. Team colors are palette swaps of `c`. Level s
 | `scripts/game/bot_controller.gd` | bots (they also can't see edge-on players) |
 | `scripts/game/paper_body.gd` | paper sprite, flap animation, pixel hit test |
 | `scripts/game/weapons.gd` | weapon ids, spread patterns, falloff |
-| `scripts/levels/level_builder.gd` | box / ramp / pad / pickup / spawn helpers |
-| `scripts/levels/arena_01.gd` | the first map + shooting range |
-| `scripts/ui/` | HUD, Feel Studio, pattern preview |
+| `scripts/levels/level_builder.gd` | loads `.level` files: boxes, ramps, pads, pickups, spawns |
+| `scripts/ai/` | nav graph (A*), nav baker, link maneuvers shared by baker and bots |
+| `scripts/net/` | network client, online session, remote player interpolation |
+| `scripts/ui/` | HUD, Feel Studio, pattern preview, main menu, pause menu |
+| `server/` | dedicated server (D) |
+| `editor/` | level editor (D, Parin, parin_kit) |
+| `common/source/paper/levelfile.d` | level file reader/writer shared by server and editor |
 | `scripts/dev/autoshot.gd` | scripted screenshot tour for checking changes |
 
-## Dev: screenshot tour
+## Dev: screenshot tour, soaks, online test
 
 ```
-godot --path . -- --autoshot --out=/tmp/shots
+godot --path . -- --autoshot --out=/tmp/shots                         # screenshot tour
+godot --headless --path . --fixed-fps 120 --quit-after 30000 -- --soak  # bot match, prints scores + nav stats
+godot --headless --path . -- --connect 127.0.0.1:27500 --name B --net-bot   # a bot playing online
 ```
+
+Test runs are muted (`--mute` mutes any run).
 
 Runs a scripted tour (spawn, range, weapon test, third-person duck jump, studio, grenade jump,
 bots), saves PNGs and prints a few measurements (jump apex, grenade jump apex, damage per weapon).
