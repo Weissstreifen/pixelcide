@@ -470,7 +470,11 @@ func _update_movement(delta: float) -> void:
 		_slide_cd = Tuning.f("parkour.slide_cooldown")
 		var hv := Vector3(velocity.x, 0, velocity.z)
 		var dir := hv.normalized() if hv.length() > 0.1 else wish_dir
-		velocity += dir * Tuning.f("parkour.slide_boost")
+		# the boost tops out at slide_boost_max_speed: chaining slides is fun, not infinite speed
+		var boosted := hv.length() + Tuning.f("parkour.slide_boost")
+		var target := minf(boosted, maxf(hv.length(), Tuning.f("parkour.slide_boost_max_speed")))
+		velocity.x = dir.x * target
+		velocity.z = dir.z * target
 		Sfx.play_at("slide", global_position, 0.05)
 	if sliding:
 		_slide_t -= delta
@@ -508,6 +512,7 @@ func _update_movement(delta: float) -> void:
 		_jump_cut_ready = false
 
 	var hv := Vector3(velocity.x, 0, velocity.z)
+	var hv_before := hv.length()
 	if on_floor and not jumped_now:
 		# friction
 		if _bhop_grace > 0.0:
@@ -529,6 +534,12 @@ func _update_movement(delta: float) -> void:
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)
 		hv = _air_strafe(hv, wish_dir, wish_speed, max_speed, delta)
 		hv = _air_control(hv, wish_dir, delta)
+	# top speed: keys and strafing never push you above move.max_speed_cap (knockback, pads and
+	# grenades still can; you then slow down from there as usual)
+	var cap := Tuning.f("move.max_speed_cap")
+	var hl := hv.length()
+	if cap > 0.0 and hl > cap and hl > hv_before:
+		hv *= maxf(cap, hv_before) / hl
 	velocity.x = hv.x
 	velocity.z = hv.z
 

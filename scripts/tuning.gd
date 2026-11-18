@@ -54,6 +54,7 @@ func _define_all() -> void:
 	d("move.gravity", 24.0, 1, 60, 0.5, "Gravity (m/s^2)")
 	d("move.max_fall", 40.0, 5, 100, 1, "Terminal fall speed")
 	d("move.jump_pad_mult", 1.0, 0, 3, 0.05, "Multiplier for all jump pad launch strengths")
+	d("move.max_speed_cap", 16.0, 0, 60, 0.5, "Top speed from keys, strafe jumps and slides (knockback / pads can go beyond). 0 = no limit")
 	d("move.step_height", 0.55, 0, 1.5, 0.05, "Highest step you walk up without jumping (a level layer is 0.5 m)")
 	d("move.knockback_mult", 1.0, 0, 5, 0.05, "Multiplier for all knockback received")
 
@@ -81,6 +82,7 @@ func _define_all() -> void:
 	d("parkour.slide_min_speed", 6.0, 0, 20, 0.1, "Minimum horizontal speed to start a slide")
 	d("parkour.slide_boost", 2.0, 0, 10, 0.1, "Speed added when the slide starts")
 	d("parkour.slide_friction", 0.9, 0, 10, 0.05, "Friction while sliding")
+	d("parkour.slide_boost_max_speed", 10.0, 0, 40, 0.5, "The slide boost doesn't push you above this speed (stops endless duck + jump chains)")
 	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")
 	d("parkour.slide_cooldown", 0.6, 0, 3, 0.05, "Time before the next slide boost")
 	d("parkour.wall_jump_enabled", true, 0, 0, 0, "Jump off walls while airborne")
