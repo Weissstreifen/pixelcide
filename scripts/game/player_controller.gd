@@ -20,6 +20,8 @@ var _zoom_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _was_captured := false
 var _fire_block := 0.0   # ignore fire right after the click that captured the mouse
+var _legs: MeshInstance3D  # first person: your legs when ducking / sliding (the paper itself is edge-on to you)
+var _legs_mat: StandardMaterial3D
 
 
 func attach(f: Fighter) -> void:
@@ -34,6 +36,20 @@ func attach(f: Fighter) -> void:
 	add_child(camera)
 	camera.current = true
 	_cam_h = f.paper.eye_height(false)
+	_legs = MeshInstance3D.new()
+	_legs.top_level = true
+	_legs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_legs.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_legs_mat = StandardMaterial3D.new()
+	_legs_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_legs_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	_legs_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	_legs_mat.alpha_scissor_threshold = 0.5
+	_legs_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_legs_mat.albedo_texture = Tiles.texture(f.paper.front_sprite, f.paper.swaps)
+	_legs.material_override = _legs_mat
+	_legs.visible = false
+	add_child(_legs)
 	f.landed.connect(_on_landed)
 	f.damaged.connect(func(amount: float, _a: Fighter) -> void:
 		add_shake(clampf(amount / 60.0, 0.1, 0.6))
@@ -163,15 +179,44 @@ func _process(delta: float) -> void:
 		eye = want
 	camera.global_transform = Transform3D(basis, eye)
 	camera.cull_mask = 0xFFFFF if third else (0xFFFFF & ~BODY_LAYER)
-	# first person: your own body stays hidden, but the legs show when they fold forward (duck, slide)
-	var legs_out := not third and (f.ducked or f.sliding) and f.paper.duck_t > 0.25 and Tuning.b("camera.show_legs")
-	f.paper.flap.layers = 1 if legs_out else BODY_LAYER
+	_update_legs(f, third)
 
 	# fov + zoom
 	var speed_bonus := clampf((hs - max_speed) / max_speed, 0.0, 1.0) * Tuning.f("camera.speed_fov")
 	var base_fov := Tuning.f("camera.fov") + speed_bonus
 	_zoom_t = lerpf(_zoom_t, 1.0 if f.zoomed else 0.0, 1.0 - exp(-Tuning.f("sniper.zoom_speed") * delta))
 	camera.fov = lerpf(base_fov, Tuning.f("sniper.zoom_fov"), _zoom_t)
+
+
+## First person, ducking or sliding: the whole leg tile as one piece from just below the view down and
+## forward to the feet. Your own paper is edge-on to your eyes, so the real legs can't show without a gap.
+func _update_legs(f: Fighter, third: bool) -> void:
+	var t := clampf((f.paper.duck_t - 0.2) / 0.6, 0.0, 1.0)
+	var show := not third and f.alive and t > 0.0 and Tuning.b("camera.show_legs")
+	_legs.visible = show
+	if not show:
+		return
+	var px := f.paper.px
+	var w := PaperBody.W_PX * px
+	var origin := f.get_global_transform_interpolated().origin + Vector3(0, f.paper.vis_offset, 0)
+	var fwd := Vector3(-sin(f.yaw), 0, -cos(f.yaw))
+	var right := Vector3(fwd.z, 0, -fwd.x) * -1.0
+	var hip := origin + Vector3.UP * (f.paper.flap_n * px + 0.04) - fwd * 0.08
+	var leg_len := 8.0 * px   # rows 8..16 of the sprite
+	# fold out with the duck animation: from straight down to forward and down
+	var dir := (Vector3.DOWN * (1.0 - t) + (fwd * 0.92 + Vector3.DOWN * 0.38) * t).normalized()
+	var feet := hip + dir * leg_len
+	var verts := PackedVector3Array([hip - right * w * 0.5, hip + right * w * 0.5, feet + right * w * 0.5,
+		hip - right * w * 0.5, feet + right * w * 0.5, feet - right * w * 0.5])
+	var uvs := PackedVector2Array([Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 1),
+		Vector2(0, 0.5), Vector2(1, 1), Vector2(0, 1)])
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_legs.mesh = m
 
 
 func zoom_amount() -> float:

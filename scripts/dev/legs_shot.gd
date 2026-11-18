@@ -16,7 +16,7 @@ func _run() -> void:
 	await get_tree().create_timer(0.3).timeout
 	p.global_position = Vector3(-30, 0.05, 10.5)
 	p.yaw = deg_to_rad(-90)
-	p.pitch = deg_to_rad(-60)
+	p.pitch = deg_to_rad(-75)
 	p.reset_physics_interpolation()
 	await get_tree().create_timer(0.5).timeout
 	await _shot("legs_1_standing")
