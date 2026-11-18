@@ -188,6 +188,14 @@ func spawn_at(pos: Vector3, p_yaw: float) -> void:
 	cook_t = 0.0
 	_wall_jumps = 0
 	_slide_t = 0.0
+	sliding = false
+	_jump_buffer = 0.0
+	_grenade_cd = 0.0
+	paper.duck_t = 0.0
+	paper.vis_offset = 0.0
+	paper.swing_amount = 0.0
+	paper.rebuild()
+	reset_physics_interpolation()
 	weapon_switched.emit(weapon)
 
 
@@ -281,6 +289,7 @@ func _update_duck() -> void:
 		if not is_on_floor() and Tuning.b("duck.air_tuck") and not test_move(global_transform, Vector3.UP * dy):
 			# duck jump: feet tuck up, head stays where it is
 			global_position.y += dy
+			reset_physics_interpolation()
 			paper.compensate(dy)
 			if controller and controller.has_method("on_tuck"):
 				controller.on_tuck(dy)
@@ -291,6 +300,7 @@ func _update_duck() -> void:
 		if not is_on_floor() and Tuning.b("duck.air_tuck") and not test_move(ducked_xf, Vector3.DOWN * dy):
 			# untuck in air: feet come back down
 			global_position.y -= dy
+			reset_physics_interpolation()
 			paper.compensate(-dy)
 			if controller and controller.has_method("on_tuck"):
 				controller.on_tuck(-dy)
@@ -652,8 +662,7 @@ func _update_weapon(delta: float) -> void:
 		_shoot()
 		inv.mag -= 1
 		if inv.mag <= 0 and (Weapons.infinite(weapon) or inv.reserve > 0):
-			_reload_t = 0.0
-			_fire_cd = maxf(_fire_cd, 0.05)
+			_start_reload()   # auto reload on empty
 
 
 func _shoot() -> void:

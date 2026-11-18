@@ -58,6 +58,7 @@ func update_input(f: Fighter, delta: float) -> void:
 	c.alt = false
 	if not f.alive:
 		c.grenade = false
+		_grenade_hold = 0.0
 		target = null
 		return
 	if Tuning.b("bots.frozen"):
@@ -117,6 +118,8 @@ func update_input(f: Fighter, delta: float) -> void:
 				c.fire_pressed = _fire_toggle
 			if f.weapon == "sniper":
 				c.alt = true
+				if not f.zoomed:
+					c.alt_pressed = true
 		# grenades
 		if Tuning.b("bots.use_grenades") and f.grenades > 0 and _grenade_hold <= 0.0 \
 				and dist > 8.0 and dist < 25.0 and _rng.randf() < 0.004:
@@ -196,11 +199,21 @@ func _can_see(o: Fighter) -> bool:
 
 func _pick_weapon(f: Fighter, dist: float) -> void:
 	var want := "pistol"
-	if f.has_weapon("mg"):
+	if _usable(f, "mg"):
 		want = "mg"
-	if dist < 9.0 and f.has_weapon("shotgun"):
+	# hysteresis: keep the shotgun / sniper a bit beyond the switch distance
+	var close := 11.0 if f.weapon == "shotgun" else 9.0
+	var far := 24.0 if f.weapon == "sniper" else 28.0
+	if dist < close and _usable(f, "shotgun"):
 		want = "shotgun"
-	elif dist > 28.0 and f.has_weapon("sniper"):
+	elif dist > far and _usable(f, "sniper"):
 		want = "sniper"
 	if want != f.weapon:
 		f.cmd.select_slot = Weapons.slot_of(want)
+
+
+func _usable(f: Fighter, id: String) -> bool:
+	if not f.has_weapon(id):
+		return false
+	var a := f.ammo_of(id)
+	return Weapons.infinite(id) or a.mag + a.reserve > 0

@@ -105,9 +105,10 @@ func _button(parent: Control, text: String, cb: Callable, tip := "") -> Button:
 
 func _build_section(sec: String, label: String) -> void:
 	var scroll := ScrollContainer.new()
-	scroll.name = label
+	scroll.name = sec
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_tabs.add_child(scroll)
+	_tabs.set_tab_title(_tabs.get_tab_count() - 1, label)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)

@@ -57,5 +57,5 @@ func _explode() -> void:
 	if _done:
 		return
 	_done = true
-	Game.instance.explode(global_position, thrower)
+	Game.instance.explode(global_position, thrower if is_instance_valid(thrower) else null)
 	queue_free()

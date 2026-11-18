@@ -368,8 +368,7 @@ func save() -> String:
 
 func load_saved() -> void:
 	var data: Variant = _read_json(SAVE_RES)
-	if data != null:
-		apply_dict(data)
+	apply_dict(data if data != null else {})
 	if not OS.has_feature("editor"):
 		var user: Variant = _read_json(SAVE_USER)
 		if user != null:

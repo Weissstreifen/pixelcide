@@ -119,7 +119,10 @@ func restart() -> void:
 		if f.controller is BotController:
 			fighters.erase(f)
 			f.queue_free()
-	_respawns.clear()
+	_respawns = _respawns.filter(func(e: Array) -> bool: return is_instance_valid(e[0]) and e[0].is_dummy)
+	for node in get_children():
+		if node is Grenade and not is_instance_valid(node.thrower):
+			node.queue_free()
 	var n := Tuning.i("bots.count")
 	for k in n:
 		var b := _make_fighter(BOT_NAMES[k % BOT_NAMES.size()], k + 1)
@@ -329,3 +332,10 @@ func _unhandled_input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _exit_tree() -> void:
+	if "--soak" in OS.get_cmdline_user_args():
+		for f in fighters:
+			if is_instance_valid(f) and not f.is_dummy:
+				print("[soak] %s frags=%d deaths=%d weapon=%s" % [f.display_name, f.frags, f.deaths, f.weapon])
