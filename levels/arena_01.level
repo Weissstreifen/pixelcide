@@ -1,0 +1,143 @@
+paper_level 1
+name "Scaffold"
+box 0 -0.5 0 66 1 66 0 floor
+box 0 7 -32.5 66 14 1 0 brick
+box -32.5 7 0 1 14 64 0 brick
+box 32.5 7 0 1 14 64 0 brick
+box -17.5 7 32.5 31 14 1 0 brick
+box 17.5 7 32.5 31 14 1 0 brick
+box 0 8.5 32.5 4 11 1 0 brick
+box 0 2 0 8 4 8 0 metal
+box 0 5.5 0 4 3 4 0 metal
+box 2.75 4.9 0 1.5 1.8 2 0 wood
+box -2.75 4.6 0 1.5 1.2 2 0 wood
+pad 0 0 -7 0 14 4 2 2
+pad 0 0 7 0 14 -4 2 2
+box -11.25 0.6 0 1.5 1.2 1.5 0 wood
+box -8.75 1.2 0 1.5 2.4 1.5 0 wood
+box -6.25 1.7 0 1.5 3.4 1.5 0 wood
+box 10.75 0.6 0 1.5 1.2 1.5 0 wood
+box 7.6 1.2 0 1.2 2.4 1.5 0 wood
+box 5.5 1.7 2 1 3.4 1 0 wood
+box 24 3 -24 6 6 6 0 brick
+box 16.75 0.6 -15.25 1.5 1.2 1.5 0 wood
+box 18.25 1.2 -18.75 1.5 2.4 1.5 0 wood
+box 16.25 1.8 -21.75 1.5 3.6 1.5 0 wood
+box 18.75 2.4 -24.75 1.5 4.8 1.5 0 wood
+box -24 3 -24 6 6 6 0 brick
+box -18.55 3.25 -23.75 0.5 6.5 4.5 0 dark
+box -19.3 3 -25.25 1 0.4 1.5 0 metal
+box -19.3 0.6 -21.75 1 1.2 0.5 0 wood
+box 24 3 24 6 6 6 0 brick
+ramp 24 0 12 24 6 21 3 0.4 metal
+box -24 3 24 6 6 6 0 brick
+pad -24 0 16.5 0 18 6 2 2
+box 0 5.8 -31 42 0.4 2 0 metal
+box 0 5.8 31 42 0.4 2 0 metal
+pad 0 0 -26 0 18 -6 2 2
+pad 0 0 26 0 18 6 2 2
+ramp 21.5 6 -21.5 1.8 7 -1.8 1.4 0.4 wood
+ramp -21.5 6 21.5 -1.8 7 1.8 1.4 0.4 wood
+box 13 2.5 -4.5 0.6 5 7 0 brick
+box 13 0.5 0 0.6 1 2 0 brick
+box 13 3.85 0 0.6 2.3 2 0 brick
+box 13 2.5 3 0.6 5 4 0 brick
+box 13 3.225 6 0.6 3.55 2 0 brick
+box 13 2.5 7.5 0.6 5 1 0 brick
+box 13 5.15 0 1 0.3 16 0 hazard
+box -13 2.5 -4.5 0.6 5 7 0 brick
+box -13 0.5 0 0.6 1 2 0 brick
+box -13 3.85 0 0.6 2.3 2 0 brick
+box -13 2.5 3 0.6 5 4 0 brick
+box -13 3.225 6 0.6 3.55 2 0 brick
+box -13 2.5 7.5 0.6 5 1 0 brick
+box -13 5.15 0 1 0.3 16 0 hazard
+box 8.315 2 3.444 2.4 0.4 2.4 -22.5 metal
+box 8.315 1 3.444 0.5 2 0.5 0 dark
+box 10.809 0.55 4.477 1.4 1.1 1.4 -22.5 wood
+box 3.444 2 8.315 2.4 0.4 2.4 -67.5 metal
+box 3.444 1 8.315 0.5 2 0.5 0 dark
+box -3.444 2 8.315 2.4 0.4 2.4 -112.5 metal
+box -3.444 1 8.315 0.5 2 0.5 0 dark
+box -4.477 0.55 10.809 1.4 1.1 1.4 -112.5 wood
+box -8.315 2 3.444 2.4 0.4 2.4 -157.5 metal
+box -8.315 1 3.444 0.5 2 0.5 0 dark
+box -8.315 2 -3.444 2.4 0.4 2.4 -202.5 metal
+box -8.315 1 -3.444 0.5 2 0.5 0 dark
+box -10.809 0.55 -4.477 1.4 1.1 1.4 -202.5 wood
+box -3.444 2 -8.315 2.4 0.4 2.4 -247.5 metal
+box -3.444 1 -8.315 0.5 2 0.5 0 dark
+box 3.444 2 -8.315 2.4 0.4 2.4 -292.5 metal
+box 3.444 1 -8.315 0.5 2 0.5 0 dark
+box 4.477 0.55 -10.809 1.4 1.1 1.4 -292.5 wood
+box 8.315 2 -3.444 2.4 0.4 2.4 -337.5 metal
+box 8.315 1 -3.444 0.5 2 0.5 0 dark
+box -18 0.6 -8 1.5 1.2 1.5 0 wood
+box 18 0.6 8 1.5 1.2 1.5 0 wood
+box -8 0.6 -18 1.5 1.2 1.5 0 wood
+box 8 0.6 18 1.5 1.2 1.5 0 wood
+box -20 0.6 12 1.5 1.2 1.5 0 wood
+box 20 0.6 -12 1.5 1.2 1.5 0 wood
+box 12 0.6 -24 1.5 1.2 1.5 0 wood
+box -12 0.6 24 1.5 1.2 1.5 0 wood
+box -19.125 1.8 -9.125 0.75 1.2 0.75 0 wood
+box 19.125 1.8 9.125 0.75 1.2 0.75 0 wood
+spawn 18 0 0 90
+spawn -18 0 0 -90
+spawn 0 0 16 0
+spawn 0 0 -16 180
+spawn 16 0 14 45
+spawn -16 0 -14 -135
+spawn -16 0 14 -45
+spawn 14 0 -11 135
+pickup 0 7 0 weapon:sniper
+pickup 0 0 -12 weapon:shotgun
+pickup 0 0 12 weapon:shotgun
+pickup 24 6 24 weapon:mg
+pickup -24 6 -24 weapon:mg
+pickup 18 0 18 health
+pickup -18 0 -18 health
+pickup -18 0 18 health
+pickup 18 0 -18 health
+pickup 0 4 3 health
+pickup 24 6 -24 ammo
+pickup -24 6 24 ammo
+pickup 22 0 0 ammo
+pickup -22 0 0 ammo
+pickup 0 6 -31 grenade
+pickup 0 6 31 grenade
+pickup -6 0 0 grenade
+pickup 16 0 0 grenade
+waypoint 0 4 -3
+waypoint 0 4 3
+waypoint 10 0 10
+waypoint -10 0 -10
+waypoint 10 0 -10
+waypoint -10 0 10
+waypoint 24 0 10
+waypoint -24 0 -10
+waypoint -20 0 -24
+waypoint 16 0 -18
+box 0 -0.5 72.5 16 1 79 0 grass
+box -8.5 3 72.5 1 6 79 0 brick
+box 8.5 3 72.5 1 6 79 0 brick
+box 0 5 112.5 18 10 1 0 brick
+box 0 0.025 34 4 0.05 1 0 hazard
+dummy 0 0 40 0 normal
+sign 0 2.6 40 180 "5 m"
+dummy 0 0 45 0 normal
+sign 0 2.6 45 180 "10 m"
+dummy 0 0 55 0 normal
+sign 0 2.6 55 180 "20 m"
+dummy 0 0 75 0 normal
+sign 0 2.6 75 180 "40 m"
+dummy 0 0 105 0 normal
+sign 0 2.6 105 180 "70 m"
+dummy -5 0 45 90 normal
+sign -5 2.6 45 180 "edge-on"
+dummy 5 0 45 180 normal
+sign 5 2.6 45 180 "back"
+dummy -5 0 55 0 spin
+sign -5 2.6 55 180 "spinning"
+dummy 5 0 55 0 duck
+sign 5 2.6 55 180 "ducked"

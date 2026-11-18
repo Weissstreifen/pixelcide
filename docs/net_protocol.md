@@ -1,0 +1,129 @@
+# Network protocol (version 1)
+
+UDP, one dedicated server (`server/`, D) and up to 16 Godot clients. Default port **27500**.
+
+## Authority: no input delay
+
+The goal is that a player with a good connection never feels the network:
+
+- **Movement is client authoritative.** Every client simulates its own fighter exactly like offline and sends
+  its state 60 times a second. No input ever waits for the server, there is nothing to correct.
+- **Shots are judged by the shooter** against what the shooter sees on screen (remote fighters drawn slightly in
+  the past, see interpolation). The shooter shows the hit marker at once and sends a `HIT` claim. This is
+  "favor the shooter": what you hit is what you hit.
+- **Grenade blasts are judged by the victim.** The thrower's client owns the grenade and announces where it
+  exploded; every client applies damage and knockback to its *own* fighter and reports the damage. Knockback is
+  therefore felt without delay too.
+- **The server owns the match:** health, deaths, frags, the frag limit, who respawns where, and which pickups are
+  available. It sanity checks claims (attacker and target alive, damage below a cap, rate limits).
+
+Remote fighters are drawn with interpolation in the *sender's* timeline: each state carries the sender's clock,
+the receiver estimates the clock offset and plays the states back with a small adaptive delay (one send interval
+plus twice the measured jitter, 25-120 ms). If a state is late, the fighter is extrapolated for up to 100 ms.
+
+## Packets
+
+All numbers little endian. `f32` float, `u8/u16/u32` unsigned, `i16` signed, `vec3` = 3 x f32,
+`str8` = u8 length + UTF-8 bytes, `str16` = u16 length + bytes. Every packet starts with
+
+```
+u32 magic = 0x31504150  ("PAP1")
+u8  kind
+```
+
+| kind | name | direction | body |
+|---|---|---|---|
+| 1 | CONNECT | c -> s | `u16 version (=1)`, `str8 name`, `u8 color` . Resent every 250 ms until ACCEPT or REJECT. |
+| 2 | ACCEPT | s -> c | `u8 your_id`, `u32 token`, `str8 level_name` (file stem, e.g. `arena_01`), `u32 level_hash` (FNV-1a 32 of the level file bytes), `str16 rules` (JSON object of tuning overrides, `{}` if none) |
+| 3 | REJECT | s -> c | `str8 reason` |
+| 4 | DATA | both | see below |
+| 5 | BYE | both | `u32 token` (c -> s; s -> c on kick / shutdown) |
+
+A repeated CONNECT from an address that is already connected gets the same ACCEPT again (the first one may be
+lost). A client that sends nothing for 5 s is dropped.
+
+### DATA
+
+```
+u32 token                 # the client's token (both directions)
+u32 ack                   # highest reliable seq received in order from the other side
+u8  reliable_count
+  reliable_count x { u32 seq, u16 len, len bytes message }
+u8  unreliable_count
+  unreliable_count x { u16 len, len bytes message }
+```
+
+Reliable messages are numbered per direction from 1. The sender puts *every* message the other side has not
+acked yet into each DATA packet (oldest first, as many as fit into 1200 bytes) until it is acked. The receiver
+handles a message only if `seq == last_handled + 1`, so they arrive exactly once and in order. Both sides send a
+DATA packet at least 60 times a second (the client with its state, the server with its snapshot), which also
+carries the acks.
+
+Every message starts with a `u8` type.
+
+### Client -> server, reliable
+
+| type | name | body |
+|---|---|---|
+| 10 | HIT | `u8 target`, `f32 damage`, `u8 weapon`, `u8 head (0/1)` |
+| 11 | SELF_DAMAGE | `u8 attacker (255 = none)`, `f32 damage`, `u8 weapon` (grenade blasts, falling out of the world) |
+| 12 | FIRE | `u8 weapon`, `vec3 origin`, `u8 n`, `n x { vec3 end, u8 what (0 nothing, 1 wall, 2 fighter) }` |
+| 13 | GRENADE | `u16 gid`, `vec3 pos`, `vec3 vel`, `f32 fuse` |
+| 14 | EXPLODE | `u16 gid`, `vec3 pos` |
+| 15 | PICKUP | `u16 item` (index of the pickup line in the level file) |
+| 16 | CHAT | `str8 text` |
+| 17 | RESPAWN_ME | (empty) asks for a respawn now, e.g. after joining or when stuck dead |
+
+### Server -> client, reliable
+
+| type | name | body |
+|---|---|---|
+| 30 | JOIN | `u8 id`, `str8 name`, `u8 color` (also sent for every player already there when you join, yourself included) |
+| 31 | LEAVE | `u8 id` |
+| 32 | DAMAGE | `u8 victim`, `u8 attacker (255 none)`, `f32 amount`, `f32 health_after`, `u8 weapon`, `u8 head` |
+| 33 | KILL | `u8 victim`, `u8 killer (255 none)`, `u8 weapon`, `i16 killer_frags`, `i16 victim_frags`, `i16 victim_deaths` |
+| 34 | SPAWN | `u8 id`, `u8 spawn_seq`, `vec3 pos`, `f32 yaw (radians)`, `f32 health` |
+| 35 | ITEM | `u16 item`, `u8 by (255 = available again)` |
+| 36 | FIRE | `u8 shooter` + the client FIRE body |
+| 37 | GRENADE | `u8 thrower` + the client GRENADE body |
+| 38 | EXPLODE | `u8 thrower` + the client EXPLODE body |
+| 39 | MATCH | `u8 state (0 playing, 1 over)`, `u8 winner (255 none)`, `f32 seconds` (until restart when over) |
+| 40 | SCORES | `u8 n`, `n x { u8 id, i16 frags, i16 deaths }` |
+| 41 | CHAT | `u8 from (255 server)`, `str8 text` |
+| 42 | HEALTH | `u8 id`, `f32 health` (pickups) |
+| 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
+
+Messages relayed to everyone (FIRE, GRENADE, EXPLODE) are not sent back to their sender.
+
+### Unreliable
+
+| type | name | direction | body |
+|---|---|---|---|
+| 50 | STATE | c -> s | `u32 time_ms` (sender clock), `u8 spawn_seq`, `vec3 pos`, `vec3 vel`, `f32 yaw`, `f32 pitch`, `u8 flags`, `u8 weapon`, `f32 vis_offset` |
+| 51 | SNAPSHOT | s -> c | `u32 server_time_ms`, `u8 n`, `n x { u8 id, u8 alive, f32 health, STATE body without the type byte }` |
+| 52 | PING | both | `u32 time_ms` |
+| 53 | PONG | both | `u32 time_ms` (echo of the PING) |
+
+`flags`: bit 0 ducked, 1 on floor, 2 sliding, 3 zoomed, 4 cooking a grenade.
+`weapon`: 0 pistol, 1 mg, 2 shotgun, 3 sniper, 4 grenade, 5 world (falling, void).
+
+The server ignores STATEs whose `spawn_seq` is not the player's current one (left over from before a respawn),
+and puts in each SNAPSHOT the newest STATE of every player except the receiver. The receiver uses the `time_ms`
+of each player for interpolation, not `server_time_ms`.
+
+## Server rules
+
+The server starts with `--level levels/arena_01.level` and optionally `--rules data/tuning.json` (the file the
+Feel Studio saves). It sends the rules JSON to every client (the clients apply it on top of their defaults,
+except the `camera.*` and `game.volume` keys), and reads these keys itself (defaults in brackets):
+`char.max_health` (100), `char.respawn_time` (2), `game.frag_limit` (25), `game.pickup_respawn` (15),
+`game.health_respawn` (20), `game.health_amount` (25).
+
+- Damage: HIT and SELF_DAMAGE are capped at 400 per message, ignored if the attacker or victim is dead or
+  not spawned.
+- Death: frags +1 for the killer, -1 for suicides (no killer or killer == victim). The server sends KILL, then
+  SPAWN `respawn_time` later at the spawn point farthest from living players (plus a little randomness).
+- Frag limit: MATCH over with the winner, 5 s later scores reset (SCORES), everyone respawns, items reset (ITEMS).
+- Pickups: the first PICKUP for an available item wins, ITEM goes to everyone; health items also add
+  `health_amount` (up to max health) and send HEALTH. The item comes back after `pickup_respawn` /
+  `health_respawn` (ITEM with by = 255). Clients only send PICKUP when they would actually take the item.
