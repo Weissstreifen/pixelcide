@@ -219,7 +219,7 @@ func _update_nav(f: Fighter, nav: NavGraph, delta: float) -> void:
 			stats["max_y"] = maxf(stats.get("max_y", 0.0), f.global_position.y)
 			_pi += 1
 			_start_leg(nav)
-		elif _leg_t > _leg_limit or (_leg_kind != "teleport" and ((f.is_on_floor() and d.y > 3.5 and flat < 2.0) or f.global_position.y < p.y - 4.0)):
+		elif _leg_t > _leg_limit or (_leg_kind != "teleport" and ((_leg_kind != "pad" and f.is_on_floor() and d.y > 3.5 and flat < 2.0) or (_leg_kind != "pad" and f.global_position.y < p.y - 4.0))):
 			var why := "timeout" if _leg_t > _leg_limit else ("under" if d.y > 3.5 else "fell")
 			var fk := "fail:%s:%s%s" % [_leg_kind, why, ":combat" if target else ""]
 			stats[fk] = stats.get(fk, 0) + 1

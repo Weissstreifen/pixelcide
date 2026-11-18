@@ -153,6 +153,15 @@ box(-13, -9, -15, -11, 8, 8.5, "metal")              # top platform (the 7 m ste
 teleporter(-11, 8.5, -13, "tower_top", "plaza", -90)
 sign(-11, 10.2, -13, "climb", 0)
 
+# sideways-only places (the paper body is 0.88 m wide, 0.24 m thin): Blockbench models
+obj("model slit_wall.bbmodel -46 0 -7 0 1")          # wall along x from -46 to -34 at z -7
+for i, w in enumerate([0.3, 0.45, 0.6, 0.8]):
+    sign(-44.5 + i * 3, 3.9, -6.5, "%g m" % w, 0)
+sign(-40, 4.8, -6.5, "turn sideways", 0)
+obj("model squeeze.bbmodel -32 0 -10 0 1")          # corridor from x -32 east, then south into a room
+sign(-32.5, 3.8, -10, "squeeze", -90)
+pickup(-26, 0.05, -4.25, "weapon:sniper")             # the reward in the little room
+
 # =============================================================================== NE: town
 def house(x0, x1, z0, z1, floors, fh, door_side, surf="brick", floor_surf="wood"):
     top = floors * fh

@@ -3972,6 +3972,15 @@ sign -30.5 3.4 -15.5 0 "crawl / slide"
 sign -24.5 3.4 -15.5 0 "jump + duck"
 teleporter -11 8.5 -13 tower_top plaza -90
 sign -11 10.2 -13 0 "climb"
+model slit_wall.bbmodel -46 0 -7 0 1
+sign -44.5 3.9 -6.5 0 "0.3 m"
+sign -41.5 3.9 -6.5 0 "0.45 m"
+sign -38.5 3.9 -6.5 0 "0.6 m"
+sign -35.5 3.9 -6.5 0 "0.8 m"
+sign -40 4.8 -6.5 0 "turn sideways"
+model squeeze.bbmodel -32 0 -10 0 1
+sign -32.5 3.8 -10 -90 "squeeze"
+pickup -26 0.05 -4.25 weapon:sniper
 sign 25 8.2 -37.5 0 "bridge"
 pad 8 0 -21 6 16 0 2 2
 sign 8 2.5 -19 0 "pad to roof"

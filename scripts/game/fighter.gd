@@ -77,6 +77,10 @@ var paper: PaperBody
 var head: Node3D
 var shape_node: CollisionShape3D
 var capsule: CapsuleShape3D
+var box: BoxShape3D            # paper collision: as wide as the sprite, thin, turns with the body
+var body_yaw := 0.0            # the collision body's yaw (follows `yaw` unless there is no room to turn)
+var _probe_box := BoxShape3D.new()
+var _probe := PhysicsShapeQueryParameters3D.new()
 var debug_mesh: MeshInstance3D
 var rng := RandomNumberGenerator.new()
 
@@ -101,15 +105,15 @@ func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprit
 	paper.setup(front_sprite, back_sprite, Tiles.team_swap(p_team))
 	capsule = CapsuleShape3D.new()
 	capsule.radius = RADIUS
+	box = BoxShape3D.new()
 	shape_node = CollisionShape3D.new()
-	shape_node.shape = capsule
 	add_child(shape_node)
+	_probe.shape = _probe_box
+	_probe.collision_mask = LAYER_WORLD
 	head = Node3D.new()
 	head.name = "Head"
 	add_child(head)
 	debug_mesh = MeshInstance3D.new()
-	var cm := CapsuleMesh.new()
-	debug_mesh.mesh = cm
 	var dm := StandardMaterial3D.new()
 	dm.albedo_color = Color(1, 0, 1, 0.25)
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -122,7 +126,7 @@ func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprit
 
 
 func _on_tuning_changed(key: String) -> void:
-	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows"]:
+	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows", "char.paper_collision", "char.body_depth"]:
 		paper.rebuild()
 		_apply_shape()
 
@@ -140,14 +144,84 @@ func apply_shape() -> void:
 	_apply_shape()
 
 
+## Paper collision: a thin box as wide as the sprite, turned like the body. Otherwise a round capsule.
+func paper_collision() -> bool:
+	return Tuning.b("char.paper_collision")
+
+
+func body_width() -> float:
+	return PaperBody.W_PX * Tuning.f("char.pixel_size")
+
+
 func _apply_shape() -> void:
 	var h := body_height()
-	capsule.height = maxf(h, RADIUS * 2.0 + 0.01)
 	shape_node.position = Vector3(0, h * 0.5, 0)
-	var cm: CapsuleMesh = debug_mesh.mesh
-	cm.radius = RADIUS
-	cm.height = capsule.height
+	if paper_collision():
+		box.size = Vector3(body_width(), h, Tuning.f("char.body_depth"))
+		shape_node.shape = box
+		shape_node.rotation = Vector3(0, body_yaw, 0)
+		var bm := BoxMesh.new()
+		bm.size = box.size
+		debug_mesh.mesh = bm
+	else:
+		capsule.height = maxf(h, RADIUS * 2.0 + 0.01)
+		shape_node.shape = capsule
+		shape_node.rotation = Vector3.ZERO
+		var cm := CapsuleMesh.new()
+		cm.radius = RADIUS
+		cm.height = capsule.height
+		debug_mesh.mesh = cm
 	debug_mesh.position = shape_node.position
+	debug_mesh.rotation = shape_node.rotation
+
+
+## True if the body (box, at `body_yaw`) would overlap the world at feet position `pos`.
+func _body_overlaps(pos: Vector3, at_yaw: float) -> bool:
+	var h := body_height()
+	_probe_box.size = Vector3(body_width(), h, Tuning.f("char.body_depth")) - Vector3(0.02, 0.06, 0.02)
+	_probe.transform = Transform3D(Basis(Vector3.UP, at_yaw), pos + Vector3(0, h * 0.5 + 0.02, 0))
+	_probe.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(_probe, 1).is_empty()
+
+
+## The body turns with the view. The paper is much wider than deep, so turning next to a wall pushes
+## you away from it; where there is no room at all (a slit you entered sideways) the body stays as it
+## is (you can still look around) and turns as far as it fits.
+func _update_body_turn() -> void:
+	if not paper_collision():
+		return
+	var diff := angle_difference(body_yaw, yaw)
+	if absf(diff) < 0.0005:
+		return
+	if not _body_overlaps(global_position, yaw):
+		_set_body_yaw(yaw)
+		return
+	# push out: try the nearest free spot (thin axis first, then all around)
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var side := Vector3(fwd.z, 0, -fwd.x)
+	var dirs := [fwd, -fwd, side, -side, (fwd + side).normalized(), (fwd - side).normalized(),
+		(-fwd + side).normalized(), (-fwd - side).normalized()]
+	for dist in [0.04, 0.08, 0.13, 0.2, 0.28, 0.36, 0.45]:
+		for dir: Vector3 in dirs:
+			var p: Vector3 = global_position + dir * dist
+			if not _body_overlaps(p, yaw):
+				global_position = p
+				_set_body_yaw(yaw)
+				return
+	# no room: turn only as far as it fits
+	var step := signf(diff) * deg_to_rad(5.0)
+	var a := body_yaw
+	for k in int(absf(diff) / absf(step)):
+		if _body_overlaps(global_position, a + step):
+			break
+		a += step
+	_set_body_yaw(a)
+
+
+func _set_body_yaw(a: float) -> void:
+	body_yaw = wrapf(a, -PI, PI)
+	shape_node.rotation = Vector3(0, body_yaw, 0)
+	debug_mesh.rotation = shape_node.rotation
 
 
 func center() -> Vector3:
@@ -175,6 +249,7 @@ func hspeed() -> float:
 func spawn_at(pos: Vector3, p_yaw: float) -> void:
 	global_position = pos
 	yaw = p_yaw
+	body_yaw = p_yaw
 	pitch = 0.0
 	velocity = Vector3.ZERO
 	health = Tuning.f("char.max_health")
@@ -246,6 +321,7 @@ func teleport_to(pos: Vector3, new_yaw: float) -> void:
 	var speed := Vector2(velocity.x, velocity.z).length()
 	global_position = pos
 	yaw = new_yaw
+	_set_body_yaw(new_yaw)
 	var fwd := Vector3(-sin(new_yaw), 0, -cos(new_yaw))
 	velocity = Vector3(fwd.x * speed, maxf(velocity.y, 0.0), fwd.z * speed)
 	teleport_count += 1
@@ -277,6 +353,7 @@ func _physics_process(delta: float) -> void:
 		cmd.clear_edges()
 		return
 	_apply_look()
+	_update_body_turn()
 	_update_duck()
 	_update_movement(delta)
 	_update_weapon(delta)

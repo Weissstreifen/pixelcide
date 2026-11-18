@@ -124,6 +124,11 @@ falloff, headshots…), grenades (fuse, cook, bounce, knockback, self damage), b
   The same flap swings while running (`char.run_swing`).
 - Duck in the air = the feet tuck up and the head stays put (collision shrinks from the bottom).
   Duck on the ground = the body lowers.
+- **The collision body is paper too**: a box as wide as the sprite (0.88 m) and only 0.24 m thick
+  (`char.body_depth`), turning with you. Turn sideways to fit through slits (Movement Lab has a slit
+  wall and a squeeze corridor). Turning next to a wall pushes you away from it; where there is no
+  room to turn, the body stays as it is while you look around. `char.paper_collision` off = capsule.
+- In first person you see your own legs when they fold forward (duck, slide): `camera.show_legs`.
 - **Hit detection uses the same planes + pixel alpha** as the renderer: shots between the legs
   miss, the top `char.headshot_rows` rows are the head, edge-on characters can't be hit.
 

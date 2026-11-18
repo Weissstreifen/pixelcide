@@ -163,6 +163,9 @@ func _process(delta: float) -> void:
 		eye = want
 	camera.global_transform = Transform3D(basis, eye)
 	camera.cull_mask = 0xFFFFF if third else (0xFFFFF & ~BODY_LAYER)
+	# first person: your own body stays hidden, but the legs show when they fold forward (duck, slide)
+	var legs_out := not third and (f.ducked or f.sliding) and f.paper.duck_t > 0.25 and Tuning.b("camera.show_legs")
+	f.paper.flap.layers = 1 if legs_out else BODY_LAYER
 
 	# fov + zoom
 	var speed_bonus := clampf((hs - max_speed) / max_speed, 0.0, 1.0) * Tuning.f("camera.speed_fov")
