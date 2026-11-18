@@ -14,6 +14,7 @@ wall jumps and grenade jumps get you there faster.
 ```
 godot --path .                                   # main menu: offline vs bots, or join a server
 godot --path . -- --level levels/arena_01.level  # straight into a level (offline)
+godot --path . -- --edit levels/arena_01.level   # level editor
 godot --path . -- --connect host:27500 --name Me # straight onto a server
 godot --path . --editor                          # Godot editor
 ```
@@ -43,21 +44,37 @@ few other personal settings stay your own. The ping is shown under the speed in 
 
 ## Levels and the level editor
 
-Levels are text files in `levels/*.level` (format: `docs/level_format.md`), shared by the game,
-the server and the level editor in `editor/` (D + Parin + parin_kit's studio shell, see
-`editor/README.md`; parin_kit must be checked out next to this repo).
+Levels are grids of cells built **layer by layer** (1 m x 1 m cells, 0.5 m layers), plus objects and
+Blockbench models: `levels/*.level`, format in `docs/level_format.md`. The game, the editor and the
+server all read the same file.
 
-Bots follow a navigation graph `levels/<name>.nav`. Bake it after changing a level (the editor
-has a button for it):
+Open the editor from the main menu (**Level editor**) or with `godot --path . -- --edit levels/arena_01.level`.
+It works like Tiled with layers – build a slice, go one layer up, build the next:
+
+- **Layer view** (middle): the current layer from above. The layers below shine through dimmed, so you
+  see what you build on. Ramps are shaded dark (low side) to light (high side).
+- **Tools**: brush B, rectangle R, fill F, pick I, select S (Ctrl+C / Ctrl+V copies all layers of the
+  selection), objects O. Left click uses the tool, right click erases. **Brush height** paints several
+  layers at once (walls). Q / E turn ramps.
+- **Layers**: PgUp / PgDn or Ctrl + wheel. Copy below, clear, insert, remove.
+- **3D view** (right): the real game meshes, following where the layer view looks. Right drag turns,
+  wheel zooms. "Cut away everything above" shows the level like a 3D print in progress.
+- **Objects**: spawns, pickups, jump pads, dummies, signs, waypoints and **Blockbench models** – save a
+  `.bbmodel` in `assets/models/` and it shows up in the list (and reloads when Blockbench saves it).
+  Cubes of a model are solid unless the model is set to ghost.
+- **Play** (F5) saves and starts the game on this level. **Bake nav** computes the bot routes.
+
+Movement and the grid fit together: 0.5 m steps you walk up, 1 m needs a jump, 1.5 m a duck jump,
+2 m a mantle. Ramps rise one layer per cell.
+
+Bots follow a navigation graph `levels/<name>.nav`. Bake it after changing a level:
 
 ```
 godot --headless --path . --fixed-fps 120 -- --bake-nav levels/arena_01.level
 ```
 
 The baker puts points on every walkable surface and tests every nearby pair with real fighters
-and the real movement code (walk, jump, duck jump, jump pads), keeping only what worked. Bots
-plan with A* over it, go for health and weapons they need, and run the parkour routes.
-Re-bake after changing movement tuning.
+and the real movement code (walk, jump, duck jump, jump pads), keeping only what worked.
 
 ## Controls
 
@@ -140,13 +157,13 @@ by the same pixels (`char.shadows`). Sounds are synthesized at startup (`scripts
 | `scripts/game/bot_controller.gd` | bots (they also can't see edge-on players) |
 | `scripts/game/paper_body.gd` | paper sprite, flap animation, pixel hit test |
 | `scripts/game/weapons.gd` | weapon ids, spread patterns, falloff |
-| `scripts/levels/level_builder.gd` | loads `.level` files: boxes, ramps, pads, pickups, spawns |
+| `scripts/levels/` | level data (`level_data.gd`), tile meshes + collision (`tile_mesher.gd`), Blockbench models (`bb_model.gd`), building a level (`level_builder.gd`) |
+| `scripts/editor/` | the level editor: layer view, 3D preview, tools |
 | `scripts/ai/` | nav graph (A*), nav baker, link maneuvers shared by baker and bots |
 | `scripts/net/` | network client, online session, remote player interpolation |
 | `scripts/ui/` | HUD, Feel Studio, pattern preview, main menu, pause menu |
 | `server/` | dedicated server (D) |
-| `editor/` | level editor (D, Parin, parin_kit) |
-| `common/source/paper/levelfile.d` | level file reader/writer shared by server and editor |
+| `common/source/paper/levelfile.d` | level file reader for the server |
 | `scripts/dev/autoshot.gd` | scripted screenshot tour for checking changes |
 
 ## Dev: screenshot tour, soaks, online test

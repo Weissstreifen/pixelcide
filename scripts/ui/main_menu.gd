@@ -17,6 +17,9 @@ var _levels: PackedStringArray = []
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
+		if a == "--edit":
+			get_tree().change_scene_to_file.call_deferred("res://scenes/editor.tscn")
+			return
 		for s in SKIP_ARGS:
 			if a == s or a.begins_with(s + "="):
 				get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
@@ -94,6 +97,9 @@ func _ready() -> void:
 	_status.add_theme_color_override("font_color", Color("ff77a8"))
 	box.add_child(_status)
 	box.add_child(HSeparator.new())
+	box.add_child(_button("Level editor", func() -> void:
+		_save()
+		get_tree().change_scene_to_file("res://scenes/editor.tscn")))
 	box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 
 

@@ -484,6 +484,8 @@ func _net_shots(dir: String) -> void:
 
 
 func _exit_tree() -> void:
+	if instance == self:
+		instance = null
 	Tiles.clear()
 	if "--soak" in OS.get_cmdline_user_args() or "--net-bot" in OS.get_cmdline_user_args():
 		for f in fighters:

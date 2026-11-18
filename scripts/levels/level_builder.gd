@@ -1,18 +1,24 @@
 class_name LevelBuilder
 extends Node3D
-## Builds a level from simple primitives, usually from a `.level` file (docs/level_format.md).
-## Every surface is textured with an 8x8 tile at 1 tile per meter (world triplanar).
+## Builds a level from a `.level` file (docs/level_format.md): the cell grid becomes meshes and
+## collision (TileMesher, in chunks), objects become spawns, pickups, jump pads, dummies, signs and
+## Blockbench models. Every surface is textured with its 8x8 tile at 8 px per meter (world triplanar).
 
 var spawns: Array = []        # [Vector3 pos, float yaw]
 var waypoints: Array[Vector3] = []
 var dummy_spots: Array = []   # [Vector3 pos, float yaw, String mode ("normal", "spin", "duck")]
 var pickups: Array[Pickup] = []
 var pads: Array = []          # [Vector3 pos, Vector3 velocity, Vector2 size]
-var _body: StaticBody3D
+var data: LevelData
 var level_name := "Untitled"
 var file_path := ""
 var file_hash := 0
-var records: PackedStringArray = []   # the level as file lines (see docs/level_format.md)
+var _body: StaticBody3D
+var _chunks := {}             # Vector2i -> [Node3D meshes, Array of CollisionShape3D]
+var _objects_root: Node3D
+var _model_shapes: Array = []   # collision of models (rebuilt with the objects)
+## Material for a surface name (the editor swaps in one that can cut away the layers above).
+var material_for: Callable = Tiles.surface_material
 
 
 func _ensure_body() -> void:
@@ -23,93 +29,150 @@ func _ensure_body() -> void:
 		add_child(_body)
 
 
-## Axis-aligned box given its min corner-ish center: center position, size.
-func box(center: Vector3, size: Vector3, mat := "floor", yaw_deg := 0.0) -> void:
-	_rec(["box", center.x, center.y, center.z, size.x, size.y, size.z, yaw_deg, mat])
-	var xf := Transform3D(Basis.from_euler(Vector3(0, deg_to_rad(yaw_deg), 0)), center)
-	_add_box(xf, size, mat)
+## Builds the level from a file. Returns false if the file can't be read.
+func load_file(path: String) -> bool:
+	var d := LevelData.load_file(path)
+	if d == null:
+		return false
+	file_path = path
+	file_hash = fnv1a(FileAccess.get_file_as_bytes(path))
+	build(d)
+	return true
 
 
-## Box described by its floor footprint: x/z = min corner, y0 = bottom, y1 = top.
-func block(x0: float, z0: float, x1: float, z1: float, y0: float, y1: float, mat := "floor") -> void:
-	var c := Vector3((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5)
-	box(c, Vector3(absf(x1 - x0), absf(y1 - y0), absf(z1 - z0)), mat)
-
-
-## A ramp whose top surface goes from `a` to `b` (both points on the walking surface).
-func ramp(a: Vector3, b: Vector3, width: float, mat := "metal", thickness := 0.4) -> void:
-	_rec(["ramp", a.x, a.y, a.z, b.x, b.y, b.z, width, thickness, mat])
-	var dir := b - a
-	var length := dir.length()
-	var fwd := dir / length
-	var side := fwd.cross(Vector3.UP).normalized()
-	var up := side.cross(fwd).normalized()
-	var basis := Basis(side, up, -fwd)
-	var center := (a + b) * 0.5 - up * thickness * 0.5
-	_add_box(Transform3D(basis, center), Vector3(width, thickness, length), mat)
-
-
-## Bridge between two points (flat, rotated around Y).
-func bridge(a: Vector3, b: Vector3, width: float, mat := "wood", thickness := 0.4) -> void:
-	ramp(a, b, width, mat, thickness)
-
-
-func _add_box(xf: Transform3D, size: Vector3, mat: String) -> void:
+## Builds everything from level data (replaces what was built before).
+func build(d: LevelData) -> void:
+	clear()
+	data = d
+	level_name = d.level_name
 	_ensure_body()
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	mi.material_override = Tiles.surface_material(mat)
-	mi.transform = xf
-	add_child(mi)
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = size
-	cs.shape = bs
-	cs.transform = xf
-	_body.add_child(cs)
+	var n := TileMesher.chunk_count(d)
+	for cz in n.y:
+		for cx in n.x:
+			rebuild_chunk(Vector2i(cx, cz))
+	build_objects()
+
+
+func clear() -> void:
+	for k in _chunks:
+		_free_chunk(k)
+	_chunks.clear()
+	if _objects_root:
+		_objects_root.queue_free()
+		_objects_root = null
+	spawns.clear()
+	waypoints.clear()
+	dummy_spots.clear()
+	pickups.clear()
+	pads.clear()
+
+
+func _free_chunk(k: Vector2i) -> void:
+	if not _chunks.has(k):
+		return
+	var c: Array = _chunks[k]
+	if is_instance_valid(c[0]):
+		c[0].queue_free()
+	for cs in c[1]:
+		if is_instance_valid(cs):
+			cs.queue_free()
+	_chunks.erase(k)
+
+
+## Rebuilds the meshes and collision of one chunk (the editor calls this after painting).
+func rebuild_chunk(k: Vector2i) -> void:
+	_free_chunk(k)
+	_ensure_body()
+	var r := TileMesher.build_chunk(data, k.x, k.y)
+	var root := Node3D.new()
+	root.name = "Chunk_%d_%d" % [k.x, k.y]
+	add_child(root)
+	for surf in r.meshes:
+		var mi := MeshInstance3D.new()
+		mi.mesh = r.meshes[surf]
+		mi.material_override = material_for.call(surf)
+		root.add_child(mi)
+	var shapes := []
+	for s in r.shapes:
+		var cs := CollisionShape3D.new()
+		cs.shape = s[0]
+		cs.transform = s[1]
+		_body.add_child(cs)
+		shapes.append(cs)
+	_chunks[k] = [root, shapes]
+
+
+## Rebuilds the chunks that hold any of these cells (and their neighbors' faces).
+func rebuild_cells(cells: Array) -> void:
+	var todo := {}
+	for c: Vector3i in cells:
+		for dx in [-1, 0, 1]:
+			for dz in [-1, 0, 1]:
+				var x: int = clampi(c.x + dx, 0, data.sx - 1)
+				var z: int = clampi(c.z + dz, 0, data.sz - 1)
+				todo[Vector2i(x / TileMesher.CHUNK, z / TileMesher.CHUNK)] = true
+	for k in todo:
+		rebuild_chunk(k)
+
+
+## (Re)creates every object of the level: spawns, pickups, pads, dummies, signs, models.
+func build_objects() -> void:
+	if _objects_root:
+		_objects_root.free()
+	for cs in _model_shapes:
+		if is_instance_valid(cs):
+			cs.free()
+	_model_shapes.clear()
+	_objects_root = Node3D.new()
+	_objects_root.name = "Objects"
+	add_child(_objects_root)
+	spawns.clear()
+	waypoints.clear()
+	dummy_spots.clear()
+	pickups.clear()
+	pads.clear()
+	for o in data.objects:
+		match o.kind:
+			"spawn": spawn(o.pos, o.yaw)
+			"waypoint": waypoints.append(o.pos)
+			"pickup": pickup(o.pos, o.item)
+			"pad": pad(o.pos, o.vel, o.size)
+			"dummy": dummy_spots.append([o.pos, deg_to_rad(o.yaw), o.mode])
+			"sign": sign_text(o.pos, o.text, o.yaw)
+			"model": model(o)
 
 
 func pad(pos: Vector3, vel: Vector3, size := Vector2(2, 2)) -> void:
-	_rec(["pad", pos.x, pos.y, pos.z, vel.x, vel.y, vel.z, size.x, size.y])
-	_add_box(Transform3D(Basis(), pos + Vector3(0, 0.05, 0)), Vector3(size.x, 0.1, size.y), "pad")
 	pads.append([pos, vel, size])
+	var plate := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(size.x, 0.1, size.y)
+	plate.mesh = bm
+	plate.material_override = material_for.call("pad")
+	plate.position = pos + Vector3(0, 0.05, 0)
+	_objects_root.add_child(plate)
 	var p := JumpPad.new()
 	p.setup(size, vel)
 	p.position = pos
-	add_child(p)
+	_objects_root.add_child(p)
 
 
 func spawn(pos: Vector3, yaw_deg := 0.0) -> void:
-	_rec(["spawn", pos.x, pos.y, pos.z, yaw_deg])
 	spawns.append([pos, deg_to_rad(yaw_deg)])
 	waypoints.append(pos)
 
 
-func waypoint(pos: Vector3) -> void:
-	_rec(["waypoint", pos.x, pos.y, pos.z])
-	waypoints.append(pos)
-
-
 func pickup(pos: Vector3, kind: String) -> void:
-	_rec(["pickup", pos.x, pos.y, pos.z, kind])
 	var p := Pickup.new()
 	p.setup(kind)
 	p.position = pos
-	add_child(p)
+	_objects_root.add_child(p)
 	pickups.append(p)
 	waypoints.append(pos)
 
 
-func dummy(pos: Vector3, yaw_deg := 0.0, mode := "normal") -> void:
-	_rec(["dummy", pos.x, pos.y, pos.z, yaw_deg, mode])
-	dummy_spots.append([pos, deg_to_rad(yaw_deg), mode])
-
-
-## Sign made of a label in 3D (for the shooting range distances).
+## Floating text (the shooting range distances).
 func sign_text(pos: Vector3, text: String, yaw_deg := 0.0) -> void:
-	_rec(["sign", pos.x, pos.y, pos.z, yaw_deg, '"%s"' % text])
 	var l := Label3D.new()
 	l.text = text
 	l.font_size = 48
@@ -119,96 +182,52 @@ func sign_text(pos: Vector3, text: String, yaw_deg := 0.0) -> void:
 	l.rotation_degrees.y = yaw_deg
 	l.modulate = Color("ffec27")
 	l.outline_size = 8
-	add_child(l)
+	_objects_root.add_child(l)
 
 
-func _rec(parts: Array) -> void:
-	var out := PackedStringArray()
-	for p in parts:
-		if p is float or p is int:
-			var t := "%.3f" % p
-			t = t.rstrip("0").rstrip(".")
-			out.append("0" if t == "-0" or t == "" else t)
-		else:
-			out.append(str(p))
-	records.append(" ".join(out))
-
-
-func save_file(path: String) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	f.store_line("paper_level 1")
-	f.store_line('name "%s"' % level_name)
-	for r in records:
-		f.store_line(r)
-
-
-## Splits a level file line into tokens ("quoted" = one token, # = comment).
-static func tokenize(line: String) -> PackedStringArray:
-	var out := PackedStringArray()
-	var i := 0
-	var n := line.length()
-	while i < n:
-		var c := line[i]
-		if c == " " or c == "\t" or c == "\r":
-			i += 1
-			continue
-		if c == "#":
-			break
-		if c == '"':
-			var j := line.find('"', i + 1)
-			if j < 0:
-				j = n
-			out.append(line.substr(i + 1, j - i - 1))
-			i = j + 1
-			continue
-		var k := i
-		while k < n and line[k] != " " and line[k] != "\t" and line[k] != "\r":
-			k += 1
-		out.append(line.substr(i, k - i))
-		i = k
-	return out
-
-
-## Builds the level from a `.level` file (docs/level_format.md). Returns false if the file can't be read.
-func load_file(path: String) -> bool:
-	var text := FileAccess.get_file_as_string(path)
-	if text == "" and not FileAccess.file_exists(path):
-		push_error("level file not found: " + path)
-		return false
-	file_path = path
-	file_hash = fnv1a(text.to_utf8_buffer())
-	for line in text.split("\n"):
-		var t := tokenize(line)
-		if t.is_empty():
-			continue
-		var v := func(k: int) -> Vector3: return Vector3(float(t[k]), float(t[k + 1]), float(t[k + 2]))
-		match t[0]:
-			"name":
-				level_name = t[1] if t.size() > 1 else "Untitled"
-			"box":
-				box(v.call(1), v.call(4), t[8] if t.size() > 8 else "floor", float(t[7]))
-			"ramp":
-				ramp(v.call(1), v.call(4), float(t[7]), t[9] if t.size() > 9 else "metal", float(t[8]))
-			"pad":
-				pad(v.call(1), v.call(4), Vector2(float(t[7]), float(t[8])))
-			"spawn":
-				spawn(v.call(1), float(t[4]))
+## Editor only: stand-ins for things the game doesn't draw (spawns, dummies, waypoints).
+func preview_objects() -> void:
+	for o in data.objects:
+		match o.kind:
+			"spawn", "dummy":
+				var spr := Sprite3D.new()
+				spr.texture = Tiles.texture("char_front", Tiles.team_swap(0 if o.kind == "spawn" else 8))
+				spr.pixel_size = Tuning.f("char.pixel_size")
+				spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				spr.centered = false
+				spr.offset = Vector2(-4, 0)
+				spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+				spr.position = o.pos
+				spr.rotation.y = deg_to_rad(o.yaw)
+				spr.double_sided = true
+				_objects_root.add_child(spr)
 			"waypoint":
-				waypoint(v.call(1))
-			"pickup":
-				pickup(v.call(1), t[4])
-			"dummy":
-				dummy(v.call(1), float(t[4]), t[5] if t.size() > 5 else "normal")
-			"sign":
-				sign_text(v.call(1), t[5] if t.size() > 5 else "", float(t[4]))
-	return true
+				var mi := MeshInstance3D.new()
+				var sm := SphereMesh.new()
+				sm.radius = 0.15
+				sm.height = 0.3
+				mi.mesh = sm
+				mi.position = o.pos + Vector3(0, 0.15, 0)
+				_objects_root.add_child(mi)
 
 
-static func fnv1a(data: PackedByteArray) -> int:
-	var h := 2166136261
-	for b in data:
-		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
-	return h
+## A Blockbench model: meshes + one collision box per cube (unless ghost).
+func model(o: Dictionary) -> void:
+	var m := BBModel.load_model(BBModel.DIR + o.file)
+	if m == null:
+		return
+	var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(o.yaw)).scaled(Vector3.ONE * o.scale), o.pos)
+	var inst := m.instantiate()
+	inst.transform = xf
+	_objects_root.add_child(inst)
+	if not o.ghost:
+		_ensure_body()
+		for s in m.collision():
+			var cs := CollisionShape3D.new()
+			cs.shape = s[0]
+			cs.transform = xf * s[1]
+			_body.add_child(cs)
+			_model_shapes.append(cs)
 
 
 ## Every solid box of the level as [Transform3D, Vector3 size] (for the nav baker).
@@ -219,3 +238,10 @@ func solid_boxes() -> Array:
 			if cs is CollisionShape3D and cs.shape is BoxShape3D:
 				out.append([cs.transform, (cs.shape as BoxShape3D).size])
 	return out
+
+
+static func fnv1a(bytes: PackedByteArray) -> int:
+	var h := 2166136261
+	for b in bytes:
+		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+	return h

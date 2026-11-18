@@ -54,6 +54,7 @@ func _define_all() -> void:
 	d("move.gravity", 24.0, 1, 60, 0.5, "Gravity (m/s^2)")
 	d("move.max_fall", 40.0, 5, 100, 1, "Terminal fall speed")
 	d("move.jump_pad_mult", 1.0, 0, 3, 0.05, "Multiplier for all jump pad launch strengths")
+	d("move.step_height", 0.55, 0, 1.5, 0.05, "Highest step you walk up without jumping (a level layer is 0.5 m)")
 	d("move.knockback_mult", 1.0, 0, 5, 0.05, "Multiplier for all knockback received")
 
 	# --- Jump / air

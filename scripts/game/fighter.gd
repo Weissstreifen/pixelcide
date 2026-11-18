@@ -451,7 +451,10 @@ func _update_movement(delta: float) -> void:
 		velocity.y = maxf(velocity.y, -Tuning.f("move.max_fall"))
 	_fall_speed = -velocity.y
 
+	var pre_vel := velocity
 	move_and_slide()
+	if on_floor and not jumped_now and is_on_wall():
+		_try_step(pre_vel, delta)
 
 	if not is_on_floor() and is_on_wall():
 		_wall_normal = get_wall_normal()
@@ -459,6 +462,38 @@ func _update_movement(delta: float) -> void:
 		_wall_normal = _wall_normal.normalized()
 		_wall_time = 0.0
 		_try_mantle(wish_dir)
+
+
+## Walks up a step of up to `move.step_height` (one 0.5 m layer by default) instead of stopping at it.
+func _try_step(vel: Vector3, delta: float) -> void:
+	var step := Tuning.f("move.step_height")
+	var motion := Vector3(vel.x, 0, vel.z) * delta
+	if step <= 0.0 or motion.length() < 0.0005:
+		return
+	motion = motion.normalized() * maxf(motion.length(), 0.05)
+	var xf := global_transform
+	if test_move(xf, Vector3.UP * step):
+		return   # no room above
+	var up_xf := xf.translated(Vector3.UP * step)
+	if test_move(up_xf, motion):
+		return   # a wall, not a step
+	var fwd_xf := up_xf.translated(motion)
+	var col := KinematicCollision3D.new()
+	if not test_move(fwd_xf, Vector3.DOWN * step, col):
+		return   # nothing to stand on
+	if col.get_normal().y < 0.7:
+		return
+	var dy := step + col.get_travel().y
+	if dy < 0.02:
+		return
+	global_position = fwd_xf.origin + col.get_travel()
+	velocity.x = vel.x
+	velocity.z = vel.z
+	velocity.y = 0.0
+	apply_floor_snap()
+	paper.compensate(dy)   # the body rises smoothly instead of popping
+	if controller and controller.has_method("on_tuck"):
+		controller.on_tuck(dy)
 
 
 func _accelerate(hv: Vector3, dir: Vector3, wish_speed: float, accel: float, delta: float) -> Vector3:

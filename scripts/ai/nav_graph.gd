@@ -19,7 +19,7 @@ static func load_for_level(level_path: String) -> NavGraph:
 		return null
 	var g := NavGraph.new()
 	for line in FileAccess.get_file_as_string(path).split("\n"):
-		var t := LevelBuilder.tokenize(line)
+		var t := LevelData.tokenize(line)
 		if t.size() >= 5 and t[0] == "node":
 			g.add_node(int(t[1]), Vector3(float(t[2]), float(t[3]), float(t[4])))
 		elif t.size() >= 4 and t[0] == "link":
