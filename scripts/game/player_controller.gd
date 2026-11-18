@@ -18,6 +18,8 @@ var _trauma := 0.0
 var _fov := 95.0
 var _zoom_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _was_captured := false
+var _fire_block := 0.0   # ignore fire right after the click that captured the mouse
 
 
 func attach(f: Fighter) -> void:
@@ -66,6 +68,7 @@ func update_input(f: Fighter, _delta: float) -> void:
 	var c := f.cmd
 	c.look_abs = false
 	if not input_enabled or not mouse_captured():
+		_was_captured = false
 		c.move = Vector2.ZERO
 		c.jump = false
 		c.crouch = false
@@ -79,8 +82,16 @@ func update_input(f: Fighter, _delta: float) -> void:
 	c.jump = Input.is_action_pressed("jump")
 	c.jump_pressed = c.jump_pressed or Input.is_action_just_pressed("jump")
 	c.crouch = Input.is_action_pressed("crouch")
-	c.fire = Input.is_action_pressed("fire")
-	c.fire_pressed = c.fire_pressed or Input.is_action_just_pressed("fire")
+	var captured_now := not _was_captured
+	_was_captured = true
+	if captured_now:
+		_fire_block = 0.2
+	_fire_block -= _delta
+	if _fire_block > 0.0:
+		c.fire = false
+	else:
+		c.fire = Input.is_action_pressed("fire")
+		c.fire_pressed = c.fire_pressed or Input.is_action_just_pressed("fire")
 	c.alt = Input.is_action_pressed("alt_fire")
 	c.alt_pressed = c.alt_pressed or Input.is_action_just_pressed("alt_fire")
 	c.grenade = Input.is_action_pressed("grenade")
