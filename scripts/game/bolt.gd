@@ -16,6 +16,7 @@ var stuck := false
 var _wait_t := -1.0      # ghost that hit the world: waits for the shooter's BOLT_STUCK
 var _mesh: MeshInstance3D
 var _body: StaticBody3D
+var _flown := 0.0        # hidden until it is clear of the shooter's view (the shaft trails behind the tip)
 
 
 func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
@@ -42,7 +43,16 @@ func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
 	_mesh.mesh = m
 	_mesh.material_override = Tiles.sprite_material(Tiles.texture("bolt"), false, false)
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mesh.visible = false
 	add_child(_mesh)
+
+
+## Called right after it is placed: face the flight direction at once (no frame with the wrong
+## rotation, no interpolation from the spawn transform).
+func launch_at(pos: Vector3) -> void:
+	global_position = pos
+	_face(velocity.normalized())
+	reset_physics_interpolation()
 
 
 func _physics_process(delta: float) -> void:
@@ -66,6 +76,10 @@ func _physics_process(delta: float) -> void:
 	var hit := game.hitscan(shooter if is_instance_valid(shooter) else null, global_position, dir, dist)
 	if hit.is_empty():
 		global_position += step
+		_flown += dist
+		if not _mesh.visible and _flown > 1.0:
+			_mesh.visible = true
+			reset_physics_interpolation()
 		return
 	var target: Fighter = hit.get("fighter")
 	if target:
@@ -94,6 +108,8 @@ func stick(tip: Vector3, dir: Vector3) -> void:
 	_wait_t = -1.0
 	global_position = tip
 	_face(dir)
+	_mesh.visible = true
+	reset_physics_interpolation()
 	if absf(dir.normalized().y) < 0.8 and Tuning.b("crossbow.standable"):
 		_body = StaticBody3D.new()
 		_body.collision_layer = Fighter.LAYER_WORLD

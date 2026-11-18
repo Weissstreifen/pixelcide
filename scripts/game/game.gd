@@ -486,7 +486,7 @@ func spawn_bolt(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) ->
 	b.setup(shooter, vel)
 	b.ghost = ghost
 	add_child(b)
-	b.global_position = pos
+	b.launch_at(pos)
 	if net and not ghost and shooter == player:
 		b.gid = net.next_grenade_id()
 		net.send_bolt(b.gid, pos, vel)
