@@ -92,7 +92,7 @@ func _define_all() -> void:
 	d("parkour.wall_jump_max", 6, 0, 20, 1, "Wall jumps allowed before touching ground")
 	d("parkour.wall_jump_keep_along", 0.3, 0, 1, 0.05, "Fraction of your speed along the wall kept on a wall jump (low = you stay in place between two walls)")
 	d("parkour.wall_reach", 0.4, 0, 1.5, 0.05, "A wall this close in the direction you press counts for a wall jump (no need to touch it)")
-	d("parkour.wall_jump_hold", true, 0, 0, 0, "Holding jump wall-jumps whenever you are at a wall (strafe into it). Off = press jump each time")
+	d("parkour.wall_jump_hold", true, 0, 0, 0, "Holding jump wall-jumps when you strafe (A / D) into a wall beside you. Off = press jump each time")
 	d("parkour.wall_jump_cooldown", 0.25, 0, 1, 0.01, "Time between wall jumps (when holding jump)")
 	d("parkour.wall_slide_gravity", 0.6, 0.1, 1, 0.05, "Gravity multiplier when falling while pressing into a wall")
 	d("parkour.mantle_enabled", true, 0, 0, 0, "Auto-climb ledges when pressing into them in air")

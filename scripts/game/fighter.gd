@@ -500,7 +500,8 @@ func _update_movement(delta: float) -> void:
 		Sfx.play_at("jump", global_position, 0.08)
 	elif not on_floor and Tuning.b("parkour.wall_jump_enabled") and _wall_jumps < Tuning.i("parkour.wall_jump_max") \
 			and ((_jump_buffer > 0.0 and _find_wall(wish_dir, false)) \
-				or (cmd.jump and Tuning.b("parkour.wall_jump_hold") and _wall_jump_cd <= 0.0 and _find_wall(wish_dir, true))):
+				or (cmd.jump and Tuning.b("parkour.wall_jump_hold") and _wall_jump_cd <= 0.0 and _find_wall(wish_dir, true) \
+					and _strafing_into_wall())):
 		# off the wall: the speed away from it is the push, the speed along it mostly goes away
 		# (so jumping between two walls doesn't drift further and further)
 		var n := _wall_normal
@@ -611,6 +612,15 @@ func _try_step(vel: Vector3, delta: float) -> void:
 	paper.compensate(dy)   # the body rises smoothly instead of popping
 	if controller and controller.has_method("on_tuck"):
 		controller.on_tuck(dy)
+
+
+## Holding jump only wall-jumps when the strafe key (A / D) points into the wall, so just bumping
+## into a wall while bunny hopping doesn't throw you off it.
+func _strafing_into_wall() -> bool:
+	if absf(cmd.move.x) < 0.1:
+		return false
+	var right := Basis.from_euler(Vector3(0, yaw, 0)).x
+	return (right * signf(cmd.move.x)).dot(-_wall_normal) > 0.5
 
 
 ## A wall to jump off: one we touched a moment ago, or one within `parkour.wall_reach` in the
