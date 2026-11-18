@@ -161,7 +161,7 @@ func _define_all() -> void:
 		"damage": 85.0, "interval": 1.3, "mag": 5, "reserve": 15, "reload": 2.4,
 		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
 		"recoil_pitch": 6.0, "recoil_yaw": 0.6, "recoil_recover": 4.0, "kick": 26.0,
-		"pellets": 1, "range": 500.0, "falloff_start": 50.0, "falloff_end": 150.0, "falloff_min": 0.6,
+		"pellets": 1, "range": 500.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
 		"head_mult": 2.0, "auto": false, "move_spread": 2.0, "air_spread": 4.0, "crouch_spread": 0.5,
 	})
 	d("sniper.unscoped_spread", 4.0, 0, 20, 0.1, "Extra spread when not zoomed (deg)")
