@@ -429,8 +429,18 @@ func save() -> String:
 	return path
 
 
+## Personal values in the repository's tuning file (your camera and volume while you tune) are not
+## shipped: release builds start with the defaults for these.
+const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes"]
+
+
 func load_saved() -> void:
 	var data: Variant = _read_json(SAVE_RES)
+	if data is Dictionary and not OS.has_feature("editor"):
+		for k in data.keys():
+			for pre in PERSONAL_PREFIXES:
+				if str(k).begins_with(pre):
+					data.erase(k)
 	apply_dict(data if data != null else {})
 	if not OS.has_feature("editor"):
 		var user: Variant = _read_json(SAVE_USER)

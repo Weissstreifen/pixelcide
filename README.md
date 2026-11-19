@@ -19,6 +19,21 @@ godot --path . -- --connect host:27500 --name Me # straight onto a server
 godot --path . --editor                          # Godot editor
 ```
 
+## Playtest builds
+
+Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`, runner label `parin-ci`):
+**Releases > playtest** has
+
+- `PaperArena-windows-x86_64.zip` and `PaperArena-linux-x86_64.tar.gz`: the game, one file, no Feel
+  Studio. Unpack, run, *Join server* in the menu with `host:27500`. (Windows warns about an unknown
+  publisher: More info > Run anyway.)
+- `paper-arena-server-linux-x86_64.tar.gz`: unpack on the server, `docker compose up -d`, open UDP port
+  27500. `LEVEL=movement_lab` in a `.env` file picks another level; `README.txt` inside has the rest.
+  The server sends the gameplay values of `data/tuning.json` to every player.
+
+A tag `v*` makes a normal release the same way. When a build fails, the end of its log is posted to the
+issue "CI build log".
+
 ## Multiplayer
 
 The dedicated server is written in D (openD) and lives in `server/` (see `server/README.md`):
