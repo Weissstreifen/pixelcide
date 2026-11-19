@@ -474,7 +474,7 @@ func spawn_rocket(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) 
 	r.setup(shooter, vel)
 	r.ghost = ghost
 	add_child(r)
-	r.global_position = pos
+	r.launch_at(pos)
 	if net and not ghost and shooter == player:
 		r.gid = net.next_grenade_id()
 		net.send_rocket(r.gid, pos, vel)
