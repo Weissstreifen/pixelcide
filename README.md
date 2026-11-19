@@ -31,6 +31,18 @@ Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`
   27500. `LEVEL=movement_lab` in a `.env` file picks another level; `README.txt` inside has the rest.
   The server sends the gameplay values of `data/tuning.json` to every player.
 
+**Your own server** (with Docker and the compose plugin; the user, default `ecsomie`, in the docker group):
+
+```
+git clone <this repository> ~/pixel_shooter
+cd ~/pixel_shooter && tools/install_server.sh        # -> ~/pixel_shooter_server, docker compose up -d
+cd ~/pixel_shooter && git pull && tools/install_server.sh   # update (keeps the settings in .env)
+```
+
+It builds the server from the checkout inside Docker (no compiler needed on the machine), copies the
+levels and the gameplay values of `data/tuning.json`, and starts it on UDP 27500. `--help` lists the
+options (`--level`, `--port`, `--user`, `--package` for a release package instead).
+
 A tag `v*` makes a normal release the same way. When a build fails, the end of its log is posted to the
 issue "CI build log".
 

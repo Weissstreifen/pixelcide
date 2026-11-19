@@ -1,0 +1,24 @@
+# Paper Arena dedicated server, built from the repository's source (used by tools/install_server.sh).
+# Stage 1: openD's ldc2 compiles a static binary. Stage 2: a small image with the binary, levels and rules.
+FROM debian:bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates curl xz-utils gcc libc6-dev libxml2 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+ARG OPEND_URL=https://github.com/opendlang/opend/releases/download/CI/opend-latest-linux-x86_64.tar.xz
+RUN mkdir -p /opt/opend && curl -fsSL "$OPEND_URL" | tar -xJ -C /opt/opend --strip-components=1
+ENV PATH=/opt/opend/bin:$PATH
+WORKDIR /src
+COPY src/server/source ./server/source
+COPY src/common/source ./common/source
+RUN ldc2 -O2 -release -static -of=paper_server -I=server/source -I=common/source \
+        server/source/app.d server/source/server.d server/source/protocol.d common/source/paper/levelfile.d \
+        2>&1 | grep -v -e "statically linked applications" -e "note: the message above" -e "in function" || true; \
+    test -x paper_server
+
+FROM debian:bookworm-slim
+WORKDIR /srv/paper
+COPY --from=build /src/paper_server ./paper_server
+COPY levels ./levels
+COPY rules ./rules
+EXPOSE 27500/udp
+ENTRYPOINT ["./paper_server"]
