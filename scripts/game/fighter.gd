@@ -439,6 +439,12 @@ func _update_movement(delta: float) -> void:
 	if controller and controller.has_method("speed_mult"):
 		max_speed *= controller.speed_mult()
 
+	# the floor's slope: how steep, and which way is down
+	var floor_n := get_floor_normal() if on_floor else Vector3.UP
+	var slope_sin := sqrt(maxf(0.0, 1.0 - floor_n.y * floor_n.y))
+	var on_slope := slope_sin > 0.1
+	var downhill := Vector3(floor_n.x, 0, floor_n.z).normalized() if on_slope else Vector3.ZERO
+
 	# landing
 	var just_landed := on_floor and not _on_floor_prev
 	if just_landed:
@@ -446,6 +452,16 @@ func _update_movement(delta: float) -> void:
 		landed.emit(_fall_speed)
 		if _fall_speed > 6.0:
 			Sfx.play_at("land", global_position, 0.1)
+		# landing on a slope with duck held: the fall turns into speed down the slope
+		if on_slope and cmd.crouch and Tuning.b("parkour.slide_enabled") and _fall_speed > 0.0:
+			var hv0 := Vector3(velocity.x, 0, velocity.z)
+			var gain := _fall_speed * slope_sin * Tuning.f("parkour.slope_landing_mult")
+			var out := hv0 + downhill * gain
+			var limit := maxf(hv0.length(), Tuning.f("move.max_speed_cap"))
+			if out.length() > limit:
+				out = out.normalized() * limit
+			velocity.x = out.x
+			velocity.z = out.z
 	_on_floor_prev = on_floor
 	_wall_time += delta
 	_slide_cd -= delta
@@ -464,22 +480,28 @@ func _update_movement(delta: float) -> void:
 	# slide start
 	var crouch_edge := cmd.crouch and not _crouch_prev
 	_crouch_prev = cmd.crouch
-	if Tuning.b("parkour.slide_enabled") and on_floor and cmd.crouch and not sliding and _slide_cd <= 0.0 \
-			and hspeed() >= Tuning.f("parkour.slide_min_speed") and (crouch_edge or just_landed):
+	# on a slope (not going uphill) crouching always slides: gravity does the rest
+	var slope_slide := on_slope and Vector3(velocity.x, 0, velocity.z).dot(downhill) > -1.0
+	var fast := hspeed() >= Tuning.f("parkour.slide_min_speed")
+	if Tuning.b("parkour.slide_enabled") and on_floor and cmd.crouch and not sliding \
+			and ((fast and _slide_cd <= 0.0 and (crouch_edge or just_landed)) or slope_slide):
 		sliding = true
 		_slide_t = Tuning.f("parkour.slide_duration")
-		_slide_cd = Tuning.f("parkour.slide_cooldown")
-		var hv := Vector3(velocity.x, 0, velocity.z)
-		var dir := hv.normalized() if hv.length() > 0.1 else wish_dir
-		# the boost tops out at slide_boost_max_speed: chaining slides is fun, not infinite speed
-		var boosted := hv.length() + Tuning.f("parkour.slide_boost")
-		var target := minf(boosted, maxf(hv.length(), Tuning.f("parkour.slide_boost_max_speed")))
-		velocity.x = dir.x * target
-		velocity.z = dir.z * target
+		if fast and _slide_cd <= 0.0:
+			_slide_cd = Tuning.f("parkour.slide_cooldown")
+			var hv := Vector3(velocity.x, 0, velocity.z)
+			var dir := hv.normalized() if hv.length() > 0.1 else wish_dir
+			# the boost tops out at slide_boost_max_speed: chaining slides is fun, not infinite speed
+			var boosted := hv.length() + Tuning.f("parkour.slide_boost")
+			var target := minf(boosted, maxf(hv.length(), Tuning.f("parkour.slide_boost_max_speed")))
+			velocity.x = dir.x * target
+			velocity.z = dir.z * target
 		Sfx.play_at("slide", global_position, 0.05)
 	if sliding:
+		if on_slope and Vector3(velocity.x, 0, velocity.z).dot(downhill) > 0.0:
+			_slide_t = maxf(_slide_t, 0.2)   # going downhill: the slide doesn't run out
 		_slide_t -= delta
-		if _slide_t <= 0.0 or not cmd.crouch or hspeed() < 2.0:
+		if _slide_t <= 0.0 or not cmd.crouch or (hspeed() < 2.0 and not on_slope):
 			sliding = false
 
 	var jumped_now := false
@@ -519,6 +541,9 @@ func _update_movement(delta: float) -> void:
 			wish_speed *= Tuning.f("duck.ground_speed_mult")
 		if not sliding:
 			hv = _accelerate(hv, wish_dir, wish_speed, Tuning.f("move.ground_accel"), delta)
+		elif on_slope:
+			# sliding on a slope: gravity pulls you along it (faster downhill, slower uphill)
+			hv += downhill * Tuning.f("move.gravity") * slope_sin * Tuning.f("parkour.slope_slide_accel") * delta
 	else:
 		var wish_speed := max_speed * wish_len
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)

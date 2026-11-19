@@ -96,6 +96,8 @@ func _define_all() -> void:
 	d("parkour.slide_boost", 2.0, 0, 10, 0.1, "Speed added when the slide starts")
 	d("parkour.slide_friction", 0.9, 0, 10, 0.05, "Friction while sliding")
 	d("parkour.slide_boost_max_speed", 10.0, 0, 40, 0.5, "The slide boost doesn't push you above this speed (stops endless duck + jump chains)")
+	d("parkour.slope_slide_accel", 1.0, 0, 5, 0.05, "Sliding on a slope: gravity pulls you along it (x gravity x slope). 0 = slopes don't matter")
+	d("parkour.slope_landing_mult", 1.0, 0, 3, 0.05, "Landing on a slope with duck held turns this much of the fall speed into speed down the slope")
 	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")
 	d("parkour.slide_cooldown", 0.6, 0, 3, 0.05, "Time before the next slide boost")
 	d("parkour.wall_slide_gravity", 0.6, 0.1, 1, 0.05, "Gravity multiplier when falling while pressing into a wall")
