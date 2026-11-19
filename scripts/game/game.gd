@@ -12,6 +12,7 @@ var level: LevelBuilder
 var nav: NavGraph            # null if the level has no baked .nav file
 var net: NetGame             # null when playing offline
 var pause_menu: PauseMenu
+var console: GameConsole
 var _stuck_bolts := {}       # shooter key -> Array[Bolt], oldest first
 
 ## How the menu started this match: {"mode": "offline"/"online", "level", "host", "port", "name", "color"}.
@@ -63,10 +64,12 @@ func _ready() -> void:
 
 	pause_menu = PauseMenu.new()
 	add_child(pause_menu)
+	console = GameConsole.new()
+	add_child(console)
 
 	# local player
 	var online := _online_target()
-	player = _make_fighter(str(launch.get("name", "You")), int(launch.get("color", 0)))
+	player = _make_fighter(PlayerName.clean(str(launch.get("name", "You"))), int(launch.get("color", 0)))
 	player_controller = PlayerController.new()
 	player.add_child(player_controller)
 	player_controller.attach(player)
@@ -281,25 +284,48 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	if net:
 		# online the server keeps score and respawns; just tell what happened
 		if killer == null or killer == victim:
-			hud.feed("%s blew up" % victim.display_name if weapon_id in ["grenade", "rocket"] else "%s fell" % victim.display_name)
+			hud.feed(_death_line(null, victim, weapon_id))
 		else:
-			hud.feed("%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name])
+			hud.feed(_death_line(killer, victim, weapon_id))
 		_death_burst(victim)
 		return
 	var text := ""
 	if killer == null or killer == victim:
 		victim.frags -= 1
-		text = "%s blew up" % victim.display_name if weapon_id in ["grenade", "rocket"] else "%s fell" % victim.display_name
+		text = _death_line(null, victim, weapon_id)
 	else:
 		killer.frags += 1
-		text = "%s  [%s]  %s" % [killer.display_name, _weapon_name(weapon_id), victim.display_name]
+		text = _death_line(killer, victim, weapon_id)
 		var limit := Tuning.i("game.frag_limit")
 		if limit > 0 and killer.frags >= limit and _match_over <= 0.0:
 			_match_over = 5.0
-			hud.message("%s wins the match!" % killer.display_name, 5.0)
+			hud.message("%s wins the match!" % PlayerName.plain(killer.display_name), 5.0)
 	hud.feed(text)
 	_death_burst(victim)
 	_respawns.append([victim, Tuning.f("char.respawn_time")])
+
+
+## A kill feed line (BBCode: names keep their colors, the rest is escaped).
+func _death_line(killer: Fighter, victim: Fighter, weapon_id: String) -> String:
+	if killer == null or killer == victim:
+		return victim.display_name + PlayerName.esc(" blew up" if weapon_id in ["grenade", "rocket"] else " fell")
+	return "%s  [color=#c2c3c7]%s[/color]  %s" % [killer.display_name, PlayerName.esc("[" + _weapon_name(weapon_id) + "]"), victim.display_name]
+
+
+## /name in the console (and the menu): BBCode allowed, cleaned; online everyone sees it.
+func set_player_name(raw: String) -> void:
+	var n := PlayerName.clean(raw)
+	if PlayerName.plain(n) == "":
+		return
+	player.display_name = n
+	launch["name"] = raw
+	var cfg := ConfigFile.new()
+	cfg.load("user://player.cfg")
+	cfg.set_value("player", "name", raw)
+	cfg.save("user://player.cfg")
+	if net:
+		net.send_name(n)
+	console.add_line("You are now " + n)
 
 
 func _death_burst(victim: Fighter) -> void:
@@ -536,6 +562,14 @@ func spawn_blood(pos: Vector3, _normal: Vector3) -> void:
 # =========================================================================== input / mouse
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("console"):
+		console.toggle()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed("chat") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not console.is_open:
+		console.open(true)
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("studio") and studio_allowed():
 		studio.visible = not studio.visible
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if studio.visible else Input.MOUSE_MODE_CAPTURED
@@ -553,7 +587,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not studio.visible:
 				pause_menu.open()
 	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		if not studio.is_over_panel(event.position) and not pause_menu.visible:
+		if not studio.is_over_panel(event.position) and not pause_menu.visible and not console.is_open:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			get_viewport().set_input_as_handled()
 

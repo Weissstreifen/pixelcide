@@ -227,6 +227,20 @@ func send_rocket(gid: int, pos: Vector3, vel: Vector3) -> void:
 	client.send_reliable(b.data_array)
 
 
+func send_chat(text: String) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(16)
+	NetClient.put_str8(b, text.substr(0, 200))
+	client.send_reliable(b.data_array)
+
+
+func send_name(bb: String) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(21)
+	NetClient.put_str8(b, bb)
+	client.send_reliable(b.data_array)
+
+
 func request_pickup(p: Pickup) -> void:
 	var i := game.level.pickups.find(p)
 	if i < 0 or not _connected:
@@ -259,6 +273,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		39: _on_match(m.get_u8(), m.get_u8(), m.get_float())
 		40: _on_scores(m)
 		41: _on_chat(m.get_u8(), NetClient.get_str8(m))
+		47: _on_name(m.get_u8(), NetClient.get_str8(m))
 		42:
 			var f := _fighter(m.get_u8())
 			if f:
@@ -271,6 +286,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 
 
 func _on_join(id: int, player_name: String, color: int) -> void:
+	player_name = PlayerName.clean(player_name)
 	names[id] = player_name
 	if id == client.my_id:
 		return
@@ -284,13 +300,13 @@ func _on_join(id: int, player_name: String, color: int) -> void:
 	f.alive = false
 	f.visible = false
 	remotes[id] = f
-	game.hud.feed("%s joined" % player_name)
+	game.hud.feed(player_name + " joined")
 
 
 func _on_leave(id: int) -> void:
 	var f: Fighter = remotes.get(id)
 	if f:
-		game.hud.feed("%s left" % f.display_name)
+		game.hud.feed(f.display_name + " left")
 		game.remove_fighter(f)
 	remotes.erase(id)
 
@@ -474,7 +490,7 @@ func _on_match(state: int, winner: int, seconds: float) -> void:
 	_match_state = state
 	if state == 1:
 		var w := _fighter(winner)
-		game.hud.message("%s wins the match!" % (w.display_name if w else "Nobody"), seconds)
+		game.hud.message("%s wins the match!" % (PlayerName.plain(w.display_name) if w else "Nobody"), seconds)
 	# scores come with SCORES (sent after a restart and on join)
 
 
@@ -490,8 +506,20 @@ func _on_scores(m: StreamPeerBuffer) -> void:
 
 
 func _on_chat(from: int, text: String) -> void:
-	var who: String = names.get(from, "server") if from != NONE else "server"
-	game.hud.feed("%s: %s" % [who, text])
+	var who: String = names.get(from, "server") if from != NONE else "[color=#ffec27]server[/color]"
+	game.hud.feed("%s[color=#c2c3c7]:[/color] %s" % [who, PlayerName.clean(text, 200)])
+
+
+## Someone changed their name (/name).
+func _on_name(id: int, raw: String) -> void:
+	var n := PlayerName.clean(raw)
+	var old: String = names.get(id, "")
+	names[id] = n
+	var f := _fighter(id)
+	if f and f != game.player:
+		f.display_name = n
+	if old != "" and id != client.my_id:
+		game.hud.feed(old + PlayerName.esc(" is now ") + n)
 
 
 func _on_snapshot(m: StreamPeerBuffer) -> void:

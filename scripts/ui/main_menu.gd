@@ -55,8 +55,24 @@ func _ready() -> void:
 	box.add_child(_caption("Name"))
 	_name = LineEdit.new()
 	_name.text = cfg.get_value("player", "name", "Player")
-	_name.max_length = 24
+	_name.max_length = 200
+	_name.placeholder_text = "[color=#29adff]Name[/color]  or  [rainbow]Name[/rainbow]"
 	box.add_child(_name)
+	var preview := RichTextLabel.new()
+	preview.bbcode_enabled = true
+	preview.fit_content = true
+	preview.scroll_active = false
+	preview.add_theme_font_size_override("normal_font_size", 22)
+	preview.add_theme_font_size_override("bold_font_size", 22)
+	box.add_child(preview)
+	var upd := func(t: String) -> void: preview.text = PlayerName.clean(t)
+	_name.text_changed.connect(upd)
+	upd.call(_name.text)
+	var hint := Label.new()
+	hint.text = "BBCode: [color=#ff004d]..[/color]  [rainbow]..[/rainbow]  [wave]..[/wave]  [b] [i]"
+	hint.add_theme_font_size_override("font_size", 12)
+	hint.add_theme_color_override("font_color", Color("83769c"))
+	box.add_child(hint)
 	box.add_child(_caption("Color"))
 	var row := HBoxContainer.new()
 	box.add_child(row)
@@ -136,7 +152,7 @@ func _save() -> void:
 
 func _player_name() -> String:
 	var n := _name.text.strip_edges()
-	return n if n != "" else "Player"
+	return n if PlayerName.plain(PlayerName.clean(n)) != "" else "Player"
 
 
 func _play_offline() -> void:

@@ -20,6 +20,8 @@ const KEYS := {
 	"studio": [KEY_F1],
 	"third_person": [KEY_F2],
 	"mute": [KEY_M],
+	"console": [KEY_QUOTELEFT],
+	"chat": [KEY_T],
 	"release_mouse": [KEY_ESCAPE],
 }
 const MOUSE := {

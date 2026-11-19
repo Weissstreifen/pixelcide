@@ -18,7 +18,7 @@ var _frags: Label
 var _speed: Label
 var _center: Label
 var _feed: VBoxContainer
-var _score: Label
+var _score: RichTextLabel
 var _vignette: ColorRect
 var _hint: Label
 
@@ -78,7 +78,7 @@ func _ready() -> void:
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
 	_hint = _label(root, 14, Control.PRESET_BOTTOM_LEFT, Vector2(24, -30))
 	_hint.modulate = Color(1, 1, 1, 0.6)
-	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "F2 3rd person   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
+	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 3rd person   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	_center.add_theme_font_size_override("font_size", 32)
@@ -94,7 +94,18 @@ func _ready() -> void:
 	_feed.custom_minimum_size = Vector2(360, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_feed)
-	_score = _label(root, 20, Control.PRESET_CENTER, Vector2(-200, -200))
+	_score = RichTextLabel.new()
+	_score.bbcode_enabled = true
+	_score.fit_content = true
+	_score.scroll_active = false
+	_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score.set_anchors_preset(Control.PRESET_CENTER)
+	_score.position = Vector2(-260, -200)
+	_score.custom_minimum_size = Vector2(520, 0)
+	_score.add_theme_font_size_override("normal_font_size", 20)
+	_score.add_theme_constant_override("outline_size", 6)
+	_score.add_theme_color_override("font_outline_color", Color.BLACK)
+	root.add_child(_score)
 	_score.visible = false
 
 
@@ -125,14 +136,23 @@ func bind(f: Fighter, controller: PlayerController) -> void:
 		_hurt = clampf(_hurt + amount / 60.0, 0.0, 0.6))
 
 
+## A kill feed / chat line in BBCode (names with their colors); also goes into the console.
 func feed(text: String) -> void:
-	var l := Label.new()
-	l.text = text
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	l.add_theme_font_size_override("font_size", 18)
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.fit_content = true
+	l.scroll_active = false
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.custom_minimum_size = Vector2(360, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.text = "[right]%s[/right]" % text
+	l.add_theme_font_size_override("normal_font_size", 18)
+	l.add_theme_font_size_override("bold_font_size", 18)
 	l.add_theme_constant_override("outline_size", 6)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	_feed.add_child(l)
+	if Game.instance and Game.instance.console:
+		Game.instance.console.add_line(text)
 	while _feed.get_child_count() > 6:
 		_feed.get_child(0).free()
 	var tw := l.create_tween()
@@ -185,10 +205,10 @@ func _process(delta: float) -> void:
 	if _score.visible:
 		var rows: Array = Game.instance.fighters.filter(func(x: Fighter) -> bool: return not x.is_dummy)
 		rows.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.frags > b.frags)
-		var t := "NAME              FRAGS  DEATHS\n"
+		var t := "[table=3][cell][color=#ffec27]NAME[/color]      [/cell][cell][color=#ffec27]FRAGS  [/color][/cell][cell][color=#ffec27]DEATHS[/color][/cell]"
 		for r: Fighter in rows:
-			t += "%-16s  %5d  %6d\n" % [r.display_name, r.frags, r.deaths]
-		_score.text = t
+			t += "[cell]%s      [/cell][cell]%d[/cell][cell]%d[/cell]" % [r.display_name, r.frags, r.deaths]
+		_score.text = t + "[/table]"
 
 	# --- viewmodel
 	_kick_vel += (-_kick * 250.0 - _kick_vel * 22.0) * delta

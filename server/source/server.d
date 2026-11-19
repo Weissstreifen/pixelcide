@@ -544,6 +544,16 @@ final class Server {
             broadcast(w.buf.idup);
             break;
         }
+        case Msg.name: {
+            auto n = r.str8();
+            if (!r.ok || n.length == 0) return;
+            log("name: #%s \"%s\" -> \"%s\"", c.id, c.name, n);
+            c.name = n.idup;
+            Writer w;
+            w.u8(Msg.sName); w.u8(c.id); w.str8(n);
+            broadcast(w.buf.idup);
+            break;
+        }
         case Msg.respawnMe:
             if (c.alive) spawn(c); // stuck: respawn now
             else if (c.respawnAt < 0) spawn(c);
