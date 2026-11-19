@@ -131,8 +131,6 @@ func _define_all() -> void:
 	d("char.paper_collision", true, 0, 0, 0, "Collision body = the paper: as wide as the sprite, thin, turns with you (fit through slits sideways). Off = round capsule")
 	d("char.body_depth", 0.24, 0.1, 0.8, 0.01, "Thickness of the paper collision body (m)")
 	d("char.shadows", true, 0, 0, 0, "Characters cast shadows shaped by their sprite pixels (gives away edge-on players)")
-	d("char.head_hitbox_depth", 0.25, 0, 1, 0.01, "Head hitbox depth (m): hits on this box around the head are headshots, also when the paper is edge-on. 0 = only the head pixels")
-	d("char.head_hitbox_width_px", 6.0, 1, 8, 0.5, "Head hitbox width in sprite pixels")
 	d("char.max_health", 100, 1, 500, 1, "Max health")
 	d("char.respawn_time", 2.0, 0, 10, 0.1, "Respawn delay")
 
@@ -276,7 +274,7 @@ const _WEAPON_DESC := {
 	"falloff_start": ["Damage falloff start (m)", 0, 1000, 1],
 	"falloff_end": ["Damage falloff end (m)", 0, 1000, 1],
 	"falloff_min": ["Damage multiplier after falloff end", 0, 1, 0.01],
-	"head_mult": ["Headshot damage multiplier (hits on the head pixels or the head hitbox; rockets: splash, no headshots)", 1, 5, 0.05],
+	"head_mult": ["Headshot multiplier", 1, 5, 0.05],
 	"auto": ["Full auto (hold to fire)", 0, 0, 0],
 	"move_spread": ["Spread multiplier while moving", 0, 5, 0.05],
 	"air_spread": ["Spread multiplier while airborne", 0, 5, 0.05],

@@ -250,40 +250,4 @@ func ray_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 			"dist": t, "pos": xf * p, "row": row, "col": col, "front": front,
 			"head": row < Tuning.i("char.headshot_rows"),
 		}
-	# the head also has a small 3D box (char.head_hitbox_depth): a hit on it is a headshot even where
-	# the sprite has no pixel - also when the paper is edge-on
-	var hb := _head_box_hit(from, dir, best_d)
-	if not hb.is_empty():
-		best = hb
 	return best
-
-
-## Ray against the head box (in the upper part's space). {} on a miss or if it is behind `max_dist`.
-func _head_box_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
-	var depth := Tuning.f("char.head_hitbox_depth")
-	var rows := Tuning.i("char.headshot_rows")
-	if depth <= 0.0 or rows <= 0 or upper == null:
-		return {}
-	var upper_rows := H_PX - flap_n
-	var half := Vector3(Tuning.f("char.head_hitbox_width_px") * px * 0.5, rows * px * 0.5, depth * 0.5)
-	var center := Vector3(0, (upper_rows - rows * 0.5) * px, 0)
-	var xf := upper.global_transform
-	var inv := xf.affine_inverse()
-	var lo := inv * from - center
-	var ld := inv.basis * dir
-	var t0 := 0.0
-	var t1 := max_dist
-	for a in 3:
-		if absf(ld[a]) < 1e-8:
-			if absf(lo[a]) > half[a]:
-				return {}
-			continue
-		var ta := (-half[a] - lo[a]) / ld[a]
-		var tb := (half[a] - lo[a]) / ld[a]
-		t0 = maxf(t0, minf(ta, tb))
-		t1 = minf(t1, maxf(ta, tb))
-		if t0 > t1:
-			return {}
-	if t0 >= max_dist:
-		return {}
-	return {"dist": t0, "pos": from + dir * t0, "row": 0, "col": W_PX / 2, "front": lo.z < 0.0, "head": true}
