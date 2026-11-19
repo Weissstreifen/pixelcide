@@ -95,7 +95,7 @@ func _ready() -> void:
 	Engine.time_scale = Tuning.f("game.time_scale")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if net == null:
-		hud.message("Paper Arena  -  F1 opens the Feel Studio", 4.0)
+		hud.message("Paper Arena  -  F1 opens the Feel Studio" if studio_allowed() else "Paper Arena", 4.0)
 	var shots_dir := _arg_value("--net-shots")
 	if shots_dir != "":
 		_net_shots(shots_dir)
@@ -133,6 +133,11 @@ static func _arg_value(arg_name: String) -> String:
 		if args[k] == arg_name and k + 1 < args.size():
 			return args[k + 1]
 	return ""
+
+
+## Release builds (export presets with the feature `release_build`) have no Feel Studio.
+static func studio_allowed() -> bool:
+	return not OS.has_feature("release_build")
 
 
 ## The level to load: `-- --level path` (or `--bake-nav path`) on the command line, else the default arena.
@@ -531,7 +536,7 @@ func spawn_blood(pos: Vector3, _normal: Vector3) -> void:
 # =========================================================================== input / mouse
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("studio"):
+	if event.is_action_pressed("studio") and studio_allowed():
 		studio.visible = not studio.visible
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if studio.visible else Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()

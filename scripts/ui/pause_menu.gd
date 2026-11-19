@@ -38,9 +38,10 @@ func _ready() -> void:
 		Sfx.play("pickup"))
 	vrow.add_child(vol)
 	box.add_child(vrow)
-	_button(box, "Feel Studio (F1)", func() -> void:
-		visible = false
-		Game.instance.studio.visible = true)
+	if Game.studio_allowed():
+		_button(box, "Feel Studio (F1)", func() -> void:
+			visible = false
+			Game.instance.studio.visible = true)
 	_button(box, "Leave to menu", _leave)
 	_button(box, "Quit", func() -> void: get_tree().quit())
 

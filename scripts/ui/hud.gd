@@ -78,7 +78,7 @@ func _ready() -> void:
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
 	_hint = _label(root, 14, Control.PRESET_BOTTOM_LEFT, Vector2(24, -30))
 	_hint.modulate = Color(1, 1, 1, 0.6)
-	_hint.text = "F1 Feel Studio   F2 3rd person   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
+	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "F2 3rd person   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	_center.add_theme_font_size_override("font_size", 32)

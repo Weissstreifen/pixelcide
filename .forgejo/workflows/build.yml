@@ -1,0 +1,88 @@
+# Builds the game for Linux and Windows (x86_64) and the dedicated server package, and publishes them as a
+# release: every push to main replaces the prerelease "playtest", a tag v* makes a normal release.
+# Runs on the runner label `parin-ci` (Arch + openD, see parin_kit/tools/ci/README.md). It uses the job's
+# automatic token; if the repository has a secret CI_TOKEN (scope: repository read + write), that one is used.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+env:
+  GODOT_VERSION: "4.7.2"
+jobs:
+  build:
+    runs-on: parin-ci
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        env:
+          TOKEN: ${{ secrets.CI_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          host="${GITHUB_SERVER_URL#https://}"
+          git clone -q "https://ci:$TOKEN@$host/${GITHUB_REPOSITORY}.git" "$HOME/w/game"
+          cd "$HOME/w/game" && git checkout -q "$GITHUB_SHA" && git log --oneline -1
+
+      - name: Godot (editor + Linux / Windows release templates only)
+        run: |
+          cd "$HOME/w/game"
+          python3 tools/fetch_godot.py --version "$GODOT_VERSION" --editor "$HOME/godot" \
+              --templates "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
+
+      - name: Export the game
+        run: |
+          cd "$HOME/w/game"
+          mkdir -p build/linux build/windows dist
+          "$HOME/godot/godot" --headless --path . --import > /dev/null 2>&1 || true
+          "$HOME/godot/godot" --headless --path . --export-release "Linux" build/linux/PaperArena.x86_64
+          "$HOME/godot/godot" --headless --path . --export-release "Windows" build/windows/PaperArena.exe
+          test -s build/linux/PaperArena.x86_64 && test -s build/windows/PaperArena.exe
+          (cd build/linux && tar -czf ../../dist/PaperArena-linux-x86_64.tar.gz PaperArena.x86_64)
+          (cd build/windows && python3 -c "import zipfile; z = zipfile.ZipFile('../../dist/PaperArena-windows-x86_64.zip', 'w', zipfile.ZIP_DEFLATED); z.write('PaperArena.exe'); z.close()")
+
+      - name: Build and test the server
+        run: |
+          cd "$HOME/w/game/server"
+          ./test.sh
+          dub build -q -c static --compiler=ldc2 -b release
+          ldd paper_server 2>&1 | grep -q "not a dynamic executable"
+
+      - name: Server package (docker compose up -d)
+        run: |
+          cd "$HOME/w/game"
+          pkg=build/paper-arena-server
+          mkdir -p "$pkg/rules"
+          cp server/package/Dockerfile server/package/docker-compose.yml server/package/README.txt "$pkg/"
+          cp server/paper_server "$pkg/"
+          cp -r levels "$pkg/"
+          if [ -f data/tuning.json ]; then cp data/tuning.json "$pkg/rules/"; else echo '{}' > "$pkg/rules/tuning.json"; fi
+          tar -czf dist/paper-arena-server-linux-x86_64.tar.gz -C build paper-arena-server
+          ls -la dist
+
+      - name: Publish the release
+        env:
+          TOKEN: ${{ secrets.CI_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$HOME/w/game"
+          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: token $TOKEN"
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"; pre=false; title="Paper Arena $tag"
+          else
+            tag="playtest"; pre=true; title="Playtest build ($(git log -1 --format=%h))"
+            # the rolling playtest release always points at the newest main
+            curl -fsS -X DELETE -H "$auth" "$api/releases/tags/$tag" > /dev/null 2>&1 || true
+            curl -fsS -X DELETE -H "$auth" "$api/tags/$tag" > /dev/null 2>&1 || true
+          fi
+          body="$(git log -1 --format='%h %s')
+
+          Game: PaperArena-windows-x86_64.zip / PaperArena-linux-x86_64.tar.gz (unpack, run; Join server in the menu).
+          Server: paper-arena-server-linux-x86_64.tar.gz (unpack on the server, docker compose up -d, UDP port 27500; see README.txt inside)."
+          id=$(jq -n --arg t "$tag" --arg c "$GITHUB_SHA" --arg n "$title" --arg b "$body" --argjson p $pre \
+                 '{tag_name: $t, target_commitish: $c, name: $n, body: $b, prerelease: $p}' \
+               | curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api/releases" | jq -r .id)
+          for f in dist/*; do
+            curl -fsS -X POST -H "$auth" -F "attachment=@$f" "$api/releases/$id/assets?name=$(basename "$f")" > /dev/null
+            echo "uploaded $(basename "$f")"
+          done
+          echo "release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"

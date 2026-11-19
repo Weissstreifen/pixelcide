@@ -1,0 +1,12 @@
+# Start:  docker compose up -d        Logs:  docker compose logs -f        Stop:  docker compose down
+# Another level or port: set LEVEL / PORT in a .env file next to this one (see README.txt).
+services:
+  paper-server:
+    build: .
+    image: paper-arena-server
+    container_name: paper-arena-server
+    restart: unless-stopped
+    ports:
+      - "${PORT:-27500}:${PORT:-27500}/udp"
+    command: ["--level", "levels/${LEVEL:-arena_01}.level", "--rules", "rules/tuning.json",
+              "--port", "${PORT:-27500}", "--max-players", "${MAX_PLAYERS:-16}"]
