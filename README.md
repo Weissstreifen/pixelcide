@@ -115,10 +115,10 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | Space | jump (hold = auto bunny hop) |
 | Ctrl / C / Shift | crouch – in the air: **duck jump** (feet tuck up, hitbox shrinks), at speed on the ground: slide |
 | LMB | fire |
-| RMB | sniper zoom |
+| RMB | crossbow zoom |
 | G / Q / MMB | grenade – hold to cook, release to throw |
 | R | reload |
-| 1-5, wheel | pistol, machine gun, shotgun, sniper, rocket launcher |
+| 1-2, wheel | crossbow, rocket launcher |
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
 | F2 | third person (look at your own paper body) |

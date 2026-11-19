@@ -3944,9 +3944,9 @@ spawn -5 0 -5 135
 spawn 5 0 -5 -135
 spawn -5 0 5 45
 spawn 5 0 5 -45
-pickup 0 4 0 weapon:sniper
-pickup 6 0 0 weapon:shotgun
-pickup -6 0 0 weapon:mg
+pickup 0 4 0 weapon:rocket
+pickup 6 0 0 grenade
+pickup -6 0 0 ammo
 pickup 0 0 -12 weapon:rocket
 pickup 0 0 12 weapon:crossbow
 pickup -11 0 37 weapon:rocket
@@ -3984,14 +3984,14 @@ sign -35.5 3.9 -6.5 0 "0.8 m"
 sign -40 4.8 -6.5 0 "turn sideways"
 model squeeze.bbmodel -32 0 -10 0 1
 sign -32.5 3.8 -10 -90 "squeeze"
-pickup -26 0.05 -4.25 weapon:sniper
+pickup -26 0.05 -4.25 weapon:rocket
 sign 25 8.2 -37.5 0 "bridge"
 pad 8 0 -21 6 16 0 2 2
 sign 8 2.5 -19 0 "pad to roof"
 spawn 16 0 -28 180
 spawn 32 0 -26 90
 pickup 16 3 -37 health
-pickup 32 9 -38 weapon:sniper
+pickup 32 9 -38 weapon:rocket
 pickup 18 4.5 -21 ammo
 sign -45.5 2 13.5 0 "0 m"
 sign -35.5 2 13.5 0 "10 m"
@@ -4014,5 +4014,5 @@ sign 26 1.5 24 0 "crawl tunnel below"
 sign 25 1.8 12 0 "holes into the tunnels"
 spawn 14 0 20 180
 pickup 26 -3.5 42.5 health
-pickup 42.5 -3.5 26 weapon:mg
+pickup 42.5 -3.5 26 ammo
 model lighthouse.bbmodel 26 0 18 180 1

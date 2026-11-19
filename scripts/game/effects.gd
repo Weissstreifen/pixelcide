@@ -21,7 +21,7 @@ func _ready() -> void:
 
 
 const TRACER_COLORS := {
-	"pistol": Color("ffec27"), "mg": Color("ffa300"), "shotgun": Color("fff1e8"), "sniper": Color("29adff"),
+	"crossbow": Color("ffa300"), "rocket": Color("ff004d"),
 }
 
 

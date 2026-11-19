@@ -50,7 +50,7 @@ func _ready() -> void:
 	for id in Weapons.IDS:
 		_vm_tex[id] = Tiles.texture("vm_" + id)
 	_vm = TextureRect.new()
-	_vm.texture = _vm_tex.pistol
+	_vm.texture = _vm_tex[Weapons.IDS[0]]
 	_vm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_vm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vm.size = Vector2(16, 16) * VM_SCALE
@@ -238,7 +238,7 @@ func _draw_cross() -> void:
 	var vp := _cross.size
 	var c := vp * 0.5
 	var zoom := pc.zoom_amount() if pc else 0.0
-	if player.weapon == "sniper" and zoom > 0.5:
+	if Weapons.can_zoom(player.weapon) and zoom > 0.5:
 		# scope overlay
 		var r := vp.y * 0.46
 		var black := Color(0, 0, 0, 1)

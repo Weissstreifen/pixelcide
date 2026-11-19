@@ -139,10 +139,6 @@ func update_input(f: Fighter, delta: float) -> void:
 			else:
 				_fire_toggle = not _fire_toggle
 				c.fire_pressed = _fire_toggle
-			if f.weapon == "sniper":
-				c.alt = true
-				if not f.zoomed:
-					c.alt_pressed = true
 		# grenades
 		if Tuning.b("bots.use_grenades") and f.grenades > 0 and _grenade_hold <= 0.0 \
 				and dist > 8.0 and dist < 25.0 and _rng.randf() < 0.004:
@@ -349,10 +345,6 @@ func _shoot(f: Fighter, want_yaw: float, dist: float, delta: float) -> void:
 		else:
 			_fire_toggle = not _fire_toggle
 			c.fire_pressed = _fire_toggle
-		if f.weapon == "sniper":
-			c.alt = true
-			if not f.zoomed:
-				c.alt_pressed = true
 	if Tuning.b("bots.use_grenades") and f.grenades > 0 and _grenade_hold <= 0.0 \
 			and dist > 8.0 and dist < 25.0 and _rng.randf() < 0.004:
 		_grenade_hold = 0.35
@@ -397,21 +389,13 @@ func _can_see(o: Fighter) -> bool:
 
 
 func _pick_weapon(f: Fighter, dist: float) -> void:
-	var want := "pistol"
-	if _usable(f, "mg"):
-		want = "mg"
-	# hysteresis: keep the shotgun / sniper a bit beyond the switch distance
-	var close := 11.0 if f.weapon == "shotgun" else 9.0
-	var far := 24.0 if f.weapon == "sniper" else 28.0
-	if dist > 6.0 and dist < 30.0 and _usable(f, "rocket"):
+	# the crossbow, the rocket launcher at medium range (with hysteresis so it doesn't flip back and forth)
+	var want := "crossbow"
+	var lo := 5.0 if f.weapon == "rocket" else 6.0
+	var hi := 32.0 if f.weapon == "rocket" else 28.0
+	if dist > lo and dist < hi and _usable(f, "rocket"):
 		want = "rocket"
-	if dist > 12.0 and _usable(f, "crossbow") and not (f.weapon == "sniper" and _usable(f, "sniper")):
-		want = "crossbow"
-	if dist < close and _usable(f, "shotgun"):
-		want = "shotgun"
-	elif dist > far and _usable(f, "sniper"):
-		want = "sniper"
-	if want != f.weapon:
+	if want != f.weapon and _usable(f, want):
 		f.cmd.select_slot = Weapons.slot_of(want)
 
 

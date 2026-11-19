@@ -100,6 +100,8 @@ func _physics_process(delta: float) -> void:
 		return
 	var target: Fighter = hit.get("fighter")
 	if target:
+		target.last_hit_dir = dir
+		target.last_hit_ms = Time.get_ticks_msec()
 		if not ghost:
 			var dmg := Weapons.stat("crossbow", "damage") * (Weapons.stat("crossbow", "head_mult") if hit.head else 1.0)
 			game.apply_hit(target, dmg, shooter if is_instance_valid(shooter) else null, "crossbow", hit.head)
@@ -140,6 +142,17 @@ func stick(tip: Vector3, dir: Vector3) -> void:
 		_body.add_child(cs)
 		add_child(_body)
 	Game.instance.register_stuck_bolt(self)
+
+
+## Only a picture: a bolt stuck at `tip` (through a pinned body). No ledge, not counted per player.
+func decorate(tip: Vector3, dir: Vector3) -> void:
+	stuck = true
+	_wait_t = -1.0
+	global_position = tip
+	_face(dir)
+	_mesh.visible = true
+	_cool = 0.0
+	reset_physics_interpolation()
 
 
 ## Stuck bolts cool down: the glow fades to dark metal over crossbow.cool_time, the light goes out.

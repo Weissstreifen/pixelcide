@@ -277,6 +277,12 @@ func _spawn(f: Fighter) -> void:
 
 
 func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
+	if weapon_id == "crossbow":
+		# pinned to the wall behind: the bolt's direction, or from the killer if we never saw the bolt
+		var dir := victim.last_hit_dir
+		if Time.get_ticks_msec() - victim.last_hit_ms > 1500 or dir.length() < 0.1:
+			dir = (victim.center() - killer.eye_position()).normalized() if killer else -victim.forward()
+		Corpse.spawn(victim, dir)
 	if victim.is_dummy:
 		hud.feed("Dummy down (%s)" % _weapon_name(weapon_id))
 		_respawns.append([victim, 0.6])

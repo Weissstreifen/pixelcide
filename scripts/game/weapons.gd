@@ -1,11 +1,9 @@
 class_name Weapons
 ## Static weapon info + spread pattern generation. All stats live in Tuning ("<id>.<stat>").
 
-const IDS := ["pistol", "mg", "shotgun", "sniper", "rocket", "crossbow"]
-const NAMES := {"pistol": "Pistol", "mg": "Machine Gun", "shotgun": "Shotgun", "sniper": "Sniper",
-	"rocket": "Rocket Launcher", "crossbow": "Crossbow"}
-const SOUND := {"pistol": "shot_pistol", "mg": "shot_mg", "shotgun": "shot_shotgun", "sniper": "shot_sniper",
-	"rocket": "shot_rocket", "crossbow": "shot_crossbow"}
+const IDS := ["crossbow", "rocket"]
+const NAMES := {"rocket": "Rocket Launcher", "crossbow": "Crossbow"}
+const SOUND := {"rocket": "shot_rocket", "crossbow": "shot_crossbow"}
 
 
 ## Weapons that fire a projectile instead of a hitscan shot.
@@ -15,11 +13,11 @@ static func is_projectile(id: String) -> bool:
 
 ## Weapons that zoom on right mouse.
 static func can_zoom(id: String) -> bool:
-	return id == "sniper" or id == "crossbow"
+	return id == "crossbow"
 
 
 static func zoom_fov(id: String) -> float:
-	return Tuning.f("crossbow.zoom_fov") if id == "crossbow" else Tuning.f("sniper.zoom_fov")
+	return Tuning.f("crossbow.zoom_fov")
 
 
 static func slot_of(id: String) -> int:
@@ -40,9 +38,9 @@ static func pattern(id: String, spread: float, rng: RandomNumberGenerator) -> Ar
 	var n := maxi(1, Tuning.i(id + ".pellets"))
 	var mode := "random"
 	var jitter := 0.0
-	if id == "shotgun":
-		mode = Tuning.s("shotgun.pattern")
-		jitter = Tuning.f("shotgun.pattern_jitter")
+	if Tuning.has(id + ".pattern"):
+		mode = Tuning.s(id + ".pattern")
+		jitter = Tuning.f(id + ".pattern_jitter")
 	var out: Array[Vector2] = []
 	match mode:
 		"ring":

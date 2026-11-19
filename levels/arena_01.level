@@ -4467,11 +4467,11 @@ spawn 16 0 14 45
 spawn -16 0 -14 -135
 spawn -16 0 14 -45
 spawn 14 0 -11 135
-pickup 0 7 0 weapon:sniper
-pickup 0 0 -12 weapon:shotgun
-pickup 0 0 12 weapon:shotgun
-pickup 24 6 24 weapon:mg
-pickup -24 6 -24 weapon:mg
+pickup 0 7 0 weapon:rocket
+pickup 0 0 -12 grenade
+pickup 0 0 12 grenade
+pickup 24 6 24 ammo
+pickup -24 6 -24 ammo
 pickup 18 0 18 health
 pickup -18 0 -18 health
 pickup -18 0 18 health

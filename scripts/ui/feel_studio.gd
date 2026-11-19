@@ -13,8 +13,6 @@ var _status: Label
 var _presets: OptionButton
 var _preset_name: LineEdit
 var _rows := {}   # key -> {control, reset, label}
-var _preview: PatternPreview
-var _preview_label: Label
 var _filter: LineEdit
 var _syncing := false
 
@@ -86,7 +84,6 @@ func _ready() -> void:
 	v.add_child(_tabs)
 	for sec in Tuning.SECTIONS:
 		_build_section(sec[0], sec[1])
-	_build_pattern_tab()
 
 	_refresh_presets()
 	Tuning.reloaded.connect(_sync_all)
@@ -226,90 +223,6 @@ func _apply_filter(text: String) -> void:
 	for key in _rows:
 		(_rows[key].row as Control).visible = t.is_empty() or key.to_lower().contains(t) \
 				or Tuning.def(key).desc.to_lower().contains(t)
-
-
-# --------------------------------------------------------------------------- pattern tab
-
-func _build_pattern_tab() -> void:
-	var scroll := ScrollContainer.new()
-	scroll.name = "Hit Pattern"
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_tabs.add_child(scroll)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(v)
-	_preview = PatternPreview.new()
-	_preview.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var r1 := HBoxContainer.new()
-	v.add_child(r1)
-	var wsel := OptionButton.new()
-	for id in Weapons.IDS:
-		wsel.add_item(Weapons.NAMES[id])
-	wsel.select(Weapons.slot_of(_preview.weapon))
-	wsel.item_selected.connect(func(i: int) -> void:
-		_preview.weapon = Weapons.IDS[i]
-		_preview.shots = 1 if Weapons.IDS[i] in ["shotgun", "sniper"] else 10
-		shots_spin.value = _preview.shots
-		_preview.queue_redraw())
-	r1.add_child(wsel)
-	var stance := OptionButton.new()
-	for s in ["standing", "moving", "air", "crouch"]:
-		stance.add_item(s)
-	stance.item_selected.connect(func(i: int) -> void:
-		_preview.stance = stance.get_item_text(i)
-		_preview.queue_redraw())
-	r1.add_child(stance)
-	_button(r1, "Re-roll", func() -> void:
-		_preview.seed_value += 1
-		_preview.queue_redraw())
-
-	var r2 := HBoxContainer.new()
-	v.add_child(r2)
-	var dl := Label.new()
-	dl.text = "distance"
-	r2.add_child(dl)
-	var ds := HSlider.new()
-	ds.min_value = 2
-	ds.max_value = 120
-	ds.step = 1
-	ds.value = _preview.distance
-	ds.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ds.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ds.value_changed.connect(func(x: float) -> void:
-		_preview.distance = x
-		_preview.queue_redraw())
-	r2.add_child(ds)
-	var sl := Label.new()
-	sl.text = "shots"
-	r2.add_child(sl)
-	shots_spin = SpinBox.new()
-	shots_spin.min_value = 1
-	shots_spin.max_value = 60
-	shots_spin.value = _preview.shots
-	shots_spin.value_changed.connect(func(x: float) -> void:
-		_preview.shots = int(x)
-		_preview.queue_redraw())
-	r2.add_child(shots_spin)
-
-	v.add_child(_preview)
-	_preview_label = Label.new()
-	_preview_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_preview_label.add_theme_font_size_override("font_size", 12)
-	v.add_child(_preview_label)
-	var note := Label.new()
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	note.add_theme_font_size_override("font_size", 12)
-	note.modulate = Color(1, 1, 1, 0.6)
-	note.text = "Simulates a burst with bloom, recoil and recovery against a front-facing paper target aimed at the chest. Colors go yellow -> red with shot order. Tweak values in the weapon tabs and watch this update live. Impact decals in the world (Game tab: decal life) show real patterns too."
-	v.add_child(note)
-
-var shots_spin: SpinBox
-
-
-func _process(_delta: float) -> void:
-	if visible and _preview and _preview.is_visible_in_tree():
-		_preview_label.text = _preview.result_text()
 
 
 # --------------------------------------------------------------------------- buttons

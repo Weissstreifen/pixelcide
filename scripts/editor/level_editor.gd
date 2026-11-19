@@ -15,7 +15,7 @@ extends Control
 const TOOLS := [["brush", "Brush (B)"], ["rect", "Rectangle (R)"], ["fill", "Fill (F)"],
 	["pick", "Pick (I)"], ["select", "Select (S)"], ["object", "Objects (O)"]]
 const SHAPES := [["block", "Block"], ["ramp_n", "Ramp N"], ["ramp_e", "Ramp E"], ["ramp_s", "Ramp S"], ["ramp_w", "Ramp W"]]
-const ITEMS := ["health", "ammo", "grenade", "weapon:mg", "weapon:shotgun", "weapon:sniper", "weapon:rocket", "weapon:crossbow"]
+const ITEMS := ["health", "ammo", "grenade", "weapon:rocket", "weapon:crossbow"]
 const DUMMY_MODES := ["normal", "spin", "duck"]
 const UNDO_MAX := 80
 
@@ -1187,7 +1187,7 @@ func _check_models() -> void:
 		if _model_mtimes.get(m, t) != t:
 			changed = true
 		_model_mtimes[m] = t
-	if _model_mtimes.size() != _objects.item_count - 14 and _objects.item_count > 0:
+	if _model_mtimes.size() != _objects.item_count - 11 and _objects.item_count > 0:
 		_fill_objects()
 	if changed and data:
 		preview.rebuild_objects()
@@ -1287,7 +1287,7 @@ func _dev_shots(dir: String) -> void:
 	brush_height = 3
 	fill_rect(Rect2i(Vector2i(45, 40), Vector2i(1, 4)), false)
 	brush_height = 1
-	object_kind = "pickup:weapon:sniper"
+	object_kind = "pickup:weapon:rocket"
 	place_object(Vector2(data.origin.x + 42.5, data.origin.z + 41.5))
 	set_layer(2)
 	object_kind = "model:example_arch.bbmodel"

@@ -19,10 +19,6 @@ const SECTIONS := [
 	["parkour", "Slide / Mantle"],
 	["camera", "Camera"],
 	["char", "Character Sprite"],
-	["pistol", "Pistol"],
-	["mg", "Machine Gun"],
-	["shotgun", "Shotgun"],
-	["sniper", "Sniper"],
 	["grenade", "Grenade"],
 	["rocket", "Rocket Launcher"],
 	["crossbow", "Crossbow"],
@@ -41,7 +37,7 @@ const BLAST_KEYS := [
 ]
 
 const PATTERNS := ["random", "ring", "grid", "spiral"]
-const SNIPER_SCOPE := ["hold", "toggle"]
+const SCOPE_MODES := ["hold", "toggle"]
 
 var _defs: Dictionary = {}   # key -> {default, min, max, step, desc, options}
 var _order: Array[String] = []
@@ -136,43 +132,6 @@ func _define_all() -> void:
 	d("char.respawn_time", 2.0, 0, 10, 0.1, "Respawn delay")
 
 	# --- Weapons. Machine gun = pistol stats with higher fire rate.
-	_weapon("pistol", {
-		"damage": 18.0, "interval": 0.28, "mag": 12, "reserve": -1, "reload": 1.0,
-		"spread": 0.6, "bloom": 0.6, "bloom_max": 3.0, "bloom_recover": 6.0,
-		"recoil_pitch": 1.2, "recoil_yaw": 0.4, "recoil_recover": 10.0, "kick": 6.0,
-		"pellets": 1, "range": 200.0, "falloff_start": 25.0, "falloff_end": 60.0, "falloff_min": 0.5,
-		"head_mult": 2.0, "auto": false, "move_spread": 1.5, "air_spread": 2.5, "crouch_spread": 0.6,
-	})
-	_weapon("mg", {
-		"damage": 18.0, "interval": 0.09, "mag": 40, "reserve": 160, "reload": 1.6,
-		"spread": 0.6, "bloom": 0.6, "bloom_max": 3.0, "bloom_recover": 6.0,
-		"recoil_pitch": 1.2, "recoil_yaw": 0.4, "recoil_recover": 10.0, "kick": 6.0,
-		"pellets": 1, "range": 200.0, "falloff_start": 25.0, "falloff_end": 60.0, "falloff_min": 0.5,
-		"head_mult": 2.0, "auto": true, "move_spread": 1.5, "air_spread": 2.5, "crouch_spread": 0.6,
-	})
-	_weapon("shotgun", {
-		"damage": 9.0, "interval": 0.85, "mag": 6, "reserve": 24, "reload": 2.0,
-		"spread": 5.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
-		"recoil_pitch": 5.0, "recoil_yaw": 1.0, "recoil_recover": 8.0, "kick": 22.0,
-		"pellets": 12, "range": 60.0, "falloff_start": 6.0, "falloff_end": 18.0, "falloff_min": 0.15,
-		"head_mult": 1.5, "auto": false, "move_spread": 1.1, "air_spread": 1.2, "crouch_spread": 0.85,
-	})
-	d("shotgun.pattern", "ring", 0, 0, 0, "Pellet pattern", PATTERNS)
-	d("shotgun.pattern_jitter", 0.25, 0, 1, 0.01, "Random jitter applied to non-random patterns (fraction of spread)")
-	d("shotgun.self_knockback", 0.0, 0, 20, 0.1, "Push the shooter backwards (shotgun jumping)")
-	_weapon("sniper", {
-		"damage": 85.0, "interval": 1.3, "mag": 5, "reserve": 15, "reload": 2.4,
-		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
-		"recoil_pitch": 6.0, "recoil_yaw": 0.6, "recoil_recover": 4.0, "kick": 26.0,
-		"pellets": 1, "range": 500.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
-		"head_mult": 2.0, "auto": false, "move_spread": 2.0, "air_spread": 4.0, "crouch_spread": 0.5,
-	})
-	d("sniper.unscoped_spread", 4.0, 0, 20, 0.1, "Extra spread when not zoomed (deg)")
-	d("sniper.zoom_fov", 25.0, 5, 90, 1, "Zoomed FOV")
-	d("sniper.zoom_sens_mult", 0.35, 0.05, 1, 0.01, "Mouse sensitivity multiplier while zoomed")
-	d("sniper.scope_mode", "hold", 0, 0, 0, "Zoom on hold or toggle", SNIPER_SCOPE)
-	d("sniper.zoom_speed", 14.0, 1, 60, 1, "Zoom transition speed")
-
 	# --- Rocket launcher: a projectile, explodes on contact (splash only), strong self push for rocket jumps
 	_weapon("rocket", {
 		"damage": 0.0, "interval": 0.8, "mag": 4, "reserve": 12, "reload": 1.8,
@@ -194,17 +153,24 @@ func _define_all() -> void:
 	d("rocket.shake", 0.5, 0, 3, 0.05, "Screen shake strength")
 	d("rocket.detonates_grenades", true, 0, 0, 0, "A rocket flying past a grenade sets it off (air combos)")
 
-	# --- Crossbow: a fast bolt with a little drop, one hit kills, one bolt per load, long reload
+	# --- Crossbow (the main weapon): a bolt with a little drop, one hit kills, one bolt per load, long
+	# reload, unlimited bolts; a kill pins the body to the wall behind
 	_weapon("crossbow", {
-		"damage": 120.0, "interval": 0.3, "mag": 1, "reserve": 10, "reload": 2.0,
+		"damage": 120.0, "interval": 0.3, "mag": 1, "reserve": -1, "reload": 2.0,
 		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
 		"recoil_pitch": 1.5, "recoil_yaw": 0.2, "recoil_recover": 6.0, "kick": 14.0,
 		"pellets": 1, "range": 300.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
 		"head_mult": 1.0, "auto": false, "move_spread": 1.0, "air_spread": 1.0, "crouch_spread": 1.0,
 	})
-	d("crossbow.speed", 70.0, 10, 300, 1, "Bolt speed (m/s)")
+	d("crossbow.speed", 50.0, 10, 300, 1, "Bolt speed (m/s)")
 	d("crossbow.gravity", 4.0, 0, 30, 0.5, "Bolt drop (m/s^2): lead and aim a bit high at range")
 	d("crossbow.zoom_fov", 35.0, 5, 90, 1, "Zoomed FOV (right mouse)")
+	d("crossbow.zoom_sens_mult", 0.5, 0.05, 1, 0.01, "Mouse sensitivity multiplier while zoomed")
+	d("crossbow.scope_mode", "hold", 0, 0, 0, "Zoom on hold or toggle", SCOPE_MODES)
+	d("crossbow.zoom_speed", 14.0, 1, 60, 1, "Zoom transition speed")
+	d("crossbow.pin_distance", 8.0, 0, 30, 0.5, "A crossbow kill pins the body to a wall up to this far behind (0 = no pinning)")
+	d("crossbow.pin_speed", 22.0, 1, 80, 1, "How fast the body flies to the wall")
+	d("crossbow.corpse_time", 10.0, 1, 60, 1, "Pinned / fallen bodies stay this long")
 	d("crossbow.cool_time", 4.0, 0.1, 30, 0.1, "A stuck bolt cools from red-hot to dark metal in this many seconds")
 	d("crossbow.persistent_bolts", 3, 0, 20, 1, "Stuck bolts each player keeps (a new one removes the oldest)")
 	d("crossbow.standable", true, 0, 0, 0, "Bolts stuck in walls are ledges you can stand on (bolt ladders)")
@@ -353,6 +319,10 @@ func reset_all() -> void:
 
 func def(key: String) -> Dictionary:
 	return _defs[key]
+
+
+func has(key: String) -> bool:
+	return _defs.has(key)
 
 
 func keys_in(section: String) -> Array[String]:

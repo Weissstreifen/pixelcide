@@ -90,9 +90,9 @@ ramp(-1, 1, -10, -2, 0, 4, "s", "metal", fill_below_to=0)   # ramp up its north 
 sign(0, 5.2, 0, "Movement Lab", 0)
 for (x, z, yaw) in [(-5, -5, 135), (5, -5, -135), (-5, 5, 45), (5, 5, -45)]:
     spawn(x, z, yaw)
-pickup(0, 4, 0, "weapon:sniper")
-pickup(6, 0, 0, "weapon:shotgun")
-pickup(-6, 0, 0, "weapon:mg")
+pickup(0, 4, 0, "weapon:rocket")
+pickup(6, 0, 0, "grenade")
+pickup(-6, 0, 0, "ammo")
 pickup(0, 0, -12, "weapon:rocket")
 pickup(0, 0, 12, "weapon:crossbow")
 pickup(-11, 0, 37, "weapon:rocket")                  # at the grenade jump wall
@@ -164,7 +164,7 @@ for i, w in enumerate([0.3, 0.45, 0.6, 0.8]):
 sign(-40, 4.8, -6.5, "turn sideways", 0)
 obj("model squeeze.bbmodel -32 0 -10 0 1")          # corridor from x -32 east, then south into a room
 sign(-32.5, 3.8, -10, "squeeze", -90)
-pickup(-26, 0.05, -4.25, "weapon:sniper")             # the reward in the little room
+pickup(-26, 0.05, -4.25, "weapon:rocket")             # the reward in the little room
 
 # =============================================================================== NE: town
 def house(x0, x1, z0, z1, floors, fh, door_side, surf="brick", floor_surf="wood"):
@@ -227,7 +227,7 @@ for (cx, cz, h) in [(24, -30, 1.0), (25, -30, 2.0), (38, -28, 1.0), (39, -28, 1.
 spawn(16, -28, 180)
 spawn(32, -26, 90)
 pickup(16, 3.0, -37, "health")
-pickup(32, 9.0, -38, "weapon:sniper")
+pickup(32, 9.0, -38, "weapon:rocket")
 pickup(18, 4.5, -21, "ammo")
 
 # =============================================================================== SW: speed
@@ -282,7 +282,7 @@ for (hx, hz, s) in [(24, 9, 2), (42, 20, 2), (9, 32, 2), (40, 41, 3), (20, 42, 2
 sign(25, 1.8, 12, "holes into the tunnels", 0)
 spawn(14, 20, 180)
 pickup(26, -3.5, 42.5, "health")
-pickup(42.5, -3.5, 26, "weapon:mg")
+pickup(42.5, -3.5, 26, "ammo")
 # lighthouse in the middle of the loop
 obj("model lighthouse.bbmodel 26 0 18 180 1")
 

@@ -9,7 +9,7 @@ const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void", "ro
 const NONE := 255
 ## Tuning keys that stay personal online (everything else comes from the server's rules).
 const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.decal_life",
-	"game.tracer_life", "char.shadows", "sniper.zoom_sens_mult", "sniper.scope_mode"]
+	"game.tracer_life", "char.shadows", "crossbow.zoom_sens_mult", "crossbow.scope_mode"]
 
 var client: NetClient
 var game: Game

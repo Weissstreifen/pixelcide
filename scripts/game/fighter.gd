@@ -26,6 +26,8 @@ var puppet := false          # drawn from network states (RemoteController), not
 var puppet_on_floor := false
 var net_id := -1
 var _void_reported := false
+var last_hit_dir := Vector3.ZERO   # flight direction of the last bolt that hit us (pinned corpses)
+var last_hit_ms := 0
 var teleport_count := 0      # goes up on every teleport (online: others snap instead of sliding)
 var controller: Node = null
 var cmd := FighterInput.new()
@@ -58,7 +60,7 @@ var sliding := false
 
 # --- weapons: id -> {mag:int, reserve:int}
 var inventory := {}
-var weapon := "pistol"
+var weapon := "crossbow"
 var _pending_weapon := ""
 var _switch_t := 0.0
 var _fire_cd := 0.0
@@ -259,8 +261,8 @@ func spawn_at(pos: Vector3, p_yaw: float) -> void:
 	ducked = false
 	_apply_shape()
 	shape_node.disabled = false
-	inventory = {"pistol": {"mag": Tuning.i("pistol.mag"), "reserve": Tuning.i("pistol.reserve")}}
-	weapon = "pistol"
+	inventory = {"crossbow": {"mag": Tuning.i("crossbow.mag"), "reserve": Tuning.i("crossbow.reserve")}}
+	weapon = "crossbow"
 	_pending_weapon = ""
 	_switch_t = 0.0
 	_reload_t = 0.0
@@ -794,8 +796,6 @@ func current_spread() -> float:
 		s *= Weapons.stat(weapon, "move_spread")
 	if ducked:
 		s *= Weapons.stat(weapon, "crouch_spread")
-	if weapon == "sniper" and not zoomed:
-		s += Tuning.f("sniper.unscoped_spread")
 	return s
 
 
@@ -829,7 +829,7 @@ func _update_weapon(delta: float) -> void:
 
 	# zoom
 	if Weapons.can_zoom(weapon):
-		if Tuning.s("sniper.scope_mode") == "toggle":
+		if Tuning.s("crossbow.scope_mode") == "toggle":
 			if cmd.alt_pressed and _reload_t <= 0.0:
 				zoomed = not zoomed
 		else:
@@ -908,10 +908,6 @@ func _shoot() -> void:
 	pitch += deg_to_rad(rp)
 	recoil_debt += rp
 	yaw += deg_to_rad(rng.randf_range(-ry, ry))
-	if weapon == "shotgun":
-		var kb := Tuning.f("shotgun.self_knockback")
-		if kb > 0.0:
-			apply_knockback(-forward() * kb)
 	fired.emit(weapon)
 	Sfx.play_at(Weapons.SOUND[weapon], from, 0.06)
 
