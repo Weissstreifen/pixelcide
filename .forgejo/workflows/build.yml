@@ -1,7 +1,7 @@
 # Builds the game for Linux and Windows (x86_64) and the dedicated server package, and publishes them as a
 # release: every push to main replaces the prerelease "playtest", a tag v* makes a normal release.
-# Runs on the runner label `parin-ci` (Arch + openD, see parin_kit/tools/ci/README.md). It uses the job's
-# automatic token; if the repository has a secret CI_TOKEN (scope: repository read + write), that one is used.
+# Runs on the runner label `parin-ci` (Arch + openD, see parin_kit/tools/ci/README.md). It clones with CI_TOKEN
+# (or the job's automatic token) and publishes with the automatic token (or RELEASE_TOKEN, scope write:repository).
 name: build
 on:
   push:
@@ -70,7 +70,7 @@ jobs:
 
       - name: Publish the release
         env:
-          TOKEN: ${{ secrets.CI_TOKEN || secrets.GITHUB_TOKEN }}
+          TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
