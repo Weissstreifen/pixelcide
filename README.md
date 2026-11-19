@@ -181,10 +181,11 @@ and swaps in a changed sprite within half a second.
 | File | Size | What |
 |---|---|---|
 | `char_front.png`, `char_back.png` | 8x16 | the character, front and back side |
-| `vm_pistol/mg/shotgun/sniper/hand.png` | 16x16 | first-person weapons |
-| `pickup_<weapon>.png` | 16x8 | weapon pickups |
+| `vm_crossbow/rocket/hand.png` | 16x16 | first-person weapons |
+| `pickup_<weapon>.png` | 16x8 | weapon pickups (also the weapon in a player's hand) |
 | `health.png`, `ammo.png`, `grenade.png` | 8x8 | items |
 | `hole.png`, `spark.png`, `flash.png`, `boom1-3.png` | 8x8 | effects |
+| `killfeed_crossbow/rocket/grenade/fall.png` | 16x8 | kill feed icons (drawn 3x, also in the console) |
 | `surface_<name>.png` | 8x8 (or 16, ...) | level surfaces, 8 px per meter; any new file is a new surface |
 
 Pixels of exactly `#29adff` in the character sprites become the player's color. Shadows are cast

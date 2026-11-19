@@ -145,7 +145,9 @@ func feed(text: String) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	l.custom_minimum_size = Vector2(360, 0)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	l.text = "[right]%s[/right]" % text
+	l.push_paragraph(HORIZONTAL_ALIGNMENT_RIGHT)
+	PlayerName.append_rich(l, text, 24)
+	l.pop()
 	l.add_theme_font_size_override("normal_font_size", 18)
 	l.add_theme_font_size_override("bold_font_size", 18)
 	l.add_theme_constant_override("outline_size", 6)

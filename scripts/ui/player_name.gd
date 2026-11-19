@@ -75,3 +75,20 @@ static func esc(text: String) -> String:
 	for c in text:
 		out += "[lb]" if c == "[" else ("[rb]" if c == "]" else c)
 	return out
+
+
+## Appends BBCode `text` to a RichTextLabel; {icon:NAME} becomes the sprite assets/sprites/killfeed_NAME.png
+## (kill feed icons, drawn in Aseprite; hot reloaded like every sprite) at `height` pixels.
+static func append_rich(rtl: RichTextLabel, text: String, height := 24) -> void:
+	var re := RegEx.create_from_string("\\{icon:([a-z_0-9]+)\\}")
+	var at := 0
+	for m in re.search_all(text):
+		rtl.append_text(text.substr(at, m.get_start() - at))
+		var sprite := "killfeed_" + m.get_string(1)
+		if Tiles.exists(sprite):
+			var tex := Tiles.texture(sprite)
+			rtl.add_image(tex, int(height * float(tex.get_width()) / tex.get_height()), height)
+		else:
+			rtl.append_text(esc("[" + m.get_string(1) + "]"))
+		at = m.get_end()
+	rtl.append_text(text.substr(at))

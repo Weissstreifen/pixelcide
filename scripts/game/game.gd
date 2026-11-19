@@ -311,11 +311,13 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	_respawns.append([victim, Tuning.f("char.respawn_time")])
 
 
-## A kill feed line (BBCode: names keep their colors, the rest is escaped).
+## A kill feed line (BBCode: names keep their colors) with the weapon as an icon: {icon:crossbow} is
+## assets/sprites/killfeed_crossbow.png (also rocket, grenade, fall).
 func _death_line(killer: Fighter, victim: Fighter, weapon_id: String) -> String:
+	var icon := "{icon:%s}" % (weapon_id if weapon_id in ["crossbow", "rocket", "grenade"] else "fall")
 	if killer == null or killer == victim:
-		return victim.display_name + PlayerName.esc(" blew up" if weapon_id in ["grenade", "rocket"] else " fell")
-	return "%s  [color=#c2c3c7]%s[/color]  %s" % [killer.display_name, PlayerName.esc("[" + _weapon_name(weapon_id) + "]"), victim.display_name]
+		return "%s  %s" % [icon, victim.display_name]
+	return "%s  %s  %s" % [killer.display_name, icon, victim.display_name]
 
 
 ## /name in the console (and the menu): BBCode allowed, cleaned; online everyone sees it.

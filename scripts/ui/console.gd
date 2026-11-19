@@ -72,7 +72,9 @@ func _layout() -> void:
 ## A line of BBCode (names are already cleaned; escape other text with PlayerName.esc).
 func add_line(bb: String) -> void:
 	var time := Time.get_time_string_from_system().substr(0, 5)
-	_log.append_text("[color=#5f574f]%s[/color]  %s\n" % [time, bb])
+	_log.append_text("[color=#5f574f]%s[/color]  " % time)
+	PlayerName.append_rich(_log, bb, 18)
+	_log.append_text("\n")
 
 
 func toggle(chat := false) -> void:

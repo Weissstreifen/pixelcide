@@ -15,6 +15,8 @@ func _run() -> void:
 	g.fighters[1].display_name = PlayerName.clean("[color=#ff004d][wave amp=30]Pixel[/wave][/color]")
 	g.hud.feed(g._death_line(g.player, g.fighters[1], "crossbow"))
 	g.hud.feed(g._death_line(null, g.player, "rocket"))
+	g.hud.feed(g._death_line(g.fighters[1], g.player, "grenade"))
+	g.hud.feed(g._death_line(null, g.fighters[1], "void"))
 	g.console.open()
 	await get_tree().process_frame
 	g.console._submit("gg, that bolt ladder was [b]sick[/b] [img]x[/img]")
