@@ -16,6 +16,10 @@ var stuck := false
 var _wait_t := -1.0      # ghost that hit the world: waits for the shooter's BOLT_STUCK
 var _mesh: MeshInstance3D
 var _body: StaticBody3D
+var _mat: StandardMaterial3D
+var _light: OmniLight3D
+var _cool := -1.0        # stuck: seconds since it hit (it cools from red-hot to dark metal)
+var _ember_t := 0.0
 var _flown := 0.0        # hidden until it is clear of the shooter's view (the shaft trails behind the tip)
 
 
@@ -41,7 +45,15 @@ func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	_mesh.mesh = m
-	_mesh.material_override = Tiles.sprite_material(Tiles.texture("bolt"), false, false)
+	# red-hot metal (like Half-Life 2's): unshaded so it glows, with a light; it cools down when stuck
+	_mat = Tiles.sprite_material(Tiles.texture("bolt"), false, true)
+	_mesh.material_override = _mat
+	_light = OmniLight3D.new()
+	_light.light_color = Color("ff6a1a")
+	_light.light_energy = 1.4
+	_light.omni_range = 2.5
+	_light.position = Vector3(0, 0, 0.3)
+	add_child(_light)
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh.visible = false
 	add_child(_mesh)
@@ -57,6 +69,7 @@ func launch_at(pos: Vector3) -> void:
 
 func _physics_process(delta: float) -> void:
 	if stuck:
+		_cool_down(delta)
 		return
 	if _wait_t >= 0.0:
 		_wait_t -= delta
@@ -77,6 +90,10 @@ func _physics_process(delta: float) -> void:
 	if hit.is_empty():
 		global_position += step
 		_flown += dist
+		_ember_t -= delta
+		if _ember_t <= 0.0 and _flown > 1.0:
+			_ember_t = 0.03
+			game.effects.spark(global_position + global_transform.basis.z * 0.5, 0.06)
 		if not _mesh.visible and _flown > 1.0:
 			_mesh.visible = true
 			reset_physics_interpolation()
@@ -105,6 +122,7 @@ func _physics_process(delta: float) -> void:
 ## small ledge; the game keeps only the newest few per player.
 func stick(tip: Vector3, dir: Vector3) -> void:
 	stuck = true
+	_cool = 0.0
 	_wait_t = -1.0
 	global_position = tip
 	_face(dir)
@@ -122,6 +140,19 @@ func stick(tip: Vector3, dir: Vector3) -> void:
 		_body.add_child(cs)
 		add_child(_body)
 	Game.instance.register_stuck_bolt(self)
+
+
+## Stuck bolts cool down: the glow fades to dark metal over crossbow.cool_time, the light goes out.
+func _cool_down(delta: float) -> void:
+	if _cool < 0.0:
+		return
+	_cool += delta
+	var t := clampf(_cool / maxf(0.1, Tuning.f("crossbow.cool_time")), 0.0, 1.0)
+	_mat.albedo_color = Color.WHITE.lerp(Color(0.32, 0.3, 0.34), t)
+	_light.light_energy = 1.4 * (1.0 - t)
+	_light.visible = t < 1.0
+	if t >= 1.0:
+		_cool = -1.0
 
 
 func _face(dir: Vector3) -> void:

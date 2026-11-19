@@ -204,6 +204,7 @@ func _define_all() -> void:
 	d("crossbow.speed", 70.0, 10, 300, 1, "Bolt speed (m/s)")
 	d("crossbow.gravity", 4.0, 0, 30, 0.5, "Bolt drop (m/s^2): lead and aim a bit high at range")
 	d("crossbow.zoom_fov", 35.0, 5, 90, 1, "Zoomed FOV (right mouse)")
+	d("crossbow.cool_time", 4.0, 0.1, 30, 0.1, "A stuck bolt cools from red-hot to dark metal in this many seconds")
 	d("crossbow.persistent_bolts", 3, 0, 20, 1, "Stuck bolts each player keeps (a new one removes the oldest)")
 	d("crossbow.standable", true, 0, 0, 0, "Bolts stuck in walls are ledges you can stand on (bolt ladders)")
 
