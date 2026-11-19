@@ -131,6 +131,7 @@ func _define_all() -> void:
 	d("char.paper_collision", true, 0, 0, 0, "Collision body = the paper: as wide as the sprite, thin, turns with you (fit through slits sideways). Off = round capsule")
 	d("char.body_depth", 0.24, 0.1, 0.8, 0.01, "Thickness of the paper collision body (m)")
 	d("char.shadows", true, 0, 0, 0, "Characters cast shadows shaped by their sprite pixels (gives away edge-on players)")
+	d("char.held_weapon_scale", 0.45, 0.1, 1.5, 0.05, "Size of the weapon in a player's hand (fraction of the body's pixel size)")
 	d("char.max_health", 100, 1, 500, 1, "Max health")
 	d("char.respawn_time", 2.0, 0, 10, 0.1, "Respawn delay")
 

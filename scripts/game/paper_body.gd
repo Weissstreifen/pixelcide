@@ -65,12 +65,16 @@ var vis_offset := 0.0    # visual y compensation for air tucks (decays to 0)
 var swing_phase := 0.0
 var swing_amount := 0.0  # 0..1 how much the run swing applies
 var flash := 0.0
+var held: MeshInstance3D          # the weapon in the hand: a small paper sprite in the body's plane
+var _held_weapon := ""
 var render_layers := 1:
 	set(v):
 		render_layers = v
 		if upper:
 			upper.layers = v
 			flap.layers = v
+		if held:
+			held.layers = v
 
 
 func setup(p_front: String, p_back: String, p_swaps: Dictionary) -> void:
@@ -93,6 +97,9 @@ func setup(p_front: String, p_back: String, p_swaps: Dictionary) -> void:
 	flap = MeshInstance3D.new()
 	flap.material_override = _flap_mat
 	flap_pivot.add_child(flap)
+	held = MeshInstance3D.new()
+	held.mesh = QuadMesh.new()
+	upper.add_child(held)   # moves with the upper body (ducking)
 	render_layers = render_layers
 	rebuild()
 
@@ -128,7 +135,41 @@ func rebuild() -> void:
 	_upper_mat.set_shader_parameter("row_count", float(upper_rows))
 	_flap_mat.set_shader_parameter("row_start", float(upper_rows))
 	_flap_mat.set_shader_parameter("row_count", float(flap_n))
+	held.cast_shadow = cast
+	_place_held()
 	apply_pose()
+
+
+## Shows `weapon` in the hand (its pickup sprite, at char.held_weapon_scale of the body's pixel size),
+## in front of the body plane, so it is seen from the front and the back and vanishes edge-on like the body.
+func set_held_weapon(weapon: String) -> void:
+	if weapon == _held_weapon or held == null:
+		return
+	_held_weapon = weapon
+	var sprite := "pickup_" + weapon
+	if weapon == "" or not Tiles.exists(sprite):
+		held.visible = false
+		return
+	held.visible = true
+	var m := Tiles.sprite_material(Tiles.texture(sprite), false, true)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	held.material_override = m
+	_place_held()
+
+
+func _place_held() -> void:
+	if held == null:
+		return
+	var tex: Texture2D = null
+	if held.material_override:
+		tex = (held.material_override as StandardMaterial3D).albedo_texture
+	var w := float(tex.get_width()) if tex else 16.0
+	var h := float(tex.get_height()) if tex else 8.0
+	var s := px * Tuning.f("char.held_weapon_scale")
+	(held.mesh as QuadMesh).size = Vector2(w * s, h * s)
+	# the hand: at the side of the body (the character's right = +X), about at row 9 of 16, a bit in front
+	var upper_rows := H_PX - flap_n
+	held.position = Vector3(W_PX * px * 0.25, (upper_rows - 9.0) * px, -0.03)
 
 
 func standing_height() -> float:

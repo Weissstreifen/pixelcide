@@ -119,6 +119,7 @@ func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprit
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	debug_mesh.material_override = dm
+	debug_mesh.visible = false   # game.show_hitboxes shows it
 	add_child(debug_mesh)
 	_apply_shape()
 	Tuning.changed.connect(_on_tuning_changed)
@@ -126,7 +127,7 @@ func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprit
 
 
 func _on_tuning_changed(key: String) -> void:
-	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows", "char.paper_collision", "char.body_depth"]:
+	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows", "char.paper_collision", "char.body_depth", "char.held_weapon_scale"]:
 		paper.rebuild()
 		_apply_shape()
 
@@ -377,6 +378,10 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	if paper and alive and not puppet:
 		paper.animate(delta, ducked, is_on_floor(), hspeed())
+	if paper:
+		paper.set_held_weapon(weapon if alive and not is_dummy else "")
+	if debug_mesh.visible != Tuning.b("game.show_hitboxes"):
+		debug_mesh.visible = Tuning.b("game.show_hitboxes")
 
 
 func _apply_look() -> void:
