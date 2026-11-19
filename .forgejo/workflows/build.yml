@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
 env:
   GODOT_VERSION: "4.7.2"
+defaults:
+  run:
+    shell: bash
 jobs:
   build:
     runs-on: parin-ci
@@ -19,18 +22,21 @@ jobs:
         env:
           TOKEN: ${{ secrets.CI_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           host="${GITHUB_SERVER_URL#https://}"
           git clone -q "https://ci:$TOKEN@$host/${GITHUB_REPOSITORY}.git" "$HOME/w/game"
           cd "$HOME/w/game" && git checkout -q "$GITHUB_SHA" && git log --oneline -1
 
       - name: Godot (editor + Linux / Windows release templates only)
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
           python3 tools/fetch_godot.py --version "$GODOT_VERSION" --editor "$HOME/godot" \
               --templates "$HOME/.local/share/godot/export_templates/$GODOT_VERSION.stable"
 
       - name: Export the game
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
           mkdir -p build/linux build/windows dist
           "$HOME/godot/godot" --headless --path . --import > /dev/null 2>&1 || true
@@ -42,6 +48,7 @@ jobs:
 
       - name: Build and test the server
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game/server"
           ./test.sh
           dub build -q -c static --compiler=ldc2 -b release
@@ -49,6 +56,7 @@ jobs:
 
       - name: Server package (docker compose up -d)
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
           pkg=build/paper-arena-server
           mkdir -p "$pkg/rules"
@@ -63,6 +71,7 @@ jobs:
         env:
           TOKEN: ${{ secrets.CI_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
+          exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
           api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
           auth="Authorization: token $TOKEN"
@@ -86,3 +95,18 @@ jobs:
             echo "uploaded $(basename "$f")"
           done
           echo "release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+      - name: Report a failure (end of the log as a comment on the issue "CI build log")
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
+          auth="Authorization: token $TOKEN"
+          num=$(curl -fsS -H "$auth" "$api/issues?state=all&type=issues&q=CI%20build%20log" | jq -r '[.[] | select(.title == "CI build log")][0].number // empty')
+          if [ -z "$num" ]; then
+            num=$(jq -n '{title: "CI build log", body: "Failed CI builds post the end of their log here."}' \
+                  | curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api/issues" | jq -r .number)
+          fi
+          tail -n 150 "$HOME/ci.log" 2>/dev/null | jq -Rs --arg sha "$GITHUB_SHA" '{body: ("Build of " + $sha + " failed:\n```\n" + . + "\n```")}' \
+            | curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api/issues/$num/comments" > /dev/null
