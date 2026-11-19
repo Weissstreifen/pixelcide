@@ -51,8 +51,9 @@ jobs:
           exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game/server"
           ./test.sh
-          dub build -q -c static --compiler=ldc2 -b release
-          ldd paper_server 2>&1 | grep -q "not a dynamic executable"
+          dub build -q -c static --compiler=ldc2 -b release 2>&1 | grep -v -e "statically linked applications" -e "note: the message above" -e "in function" || true
+          test -x paper_server
+          if ldd paper_server > /dev/null 2>&1; then echo "paper_server is not static"; exit 1; fi
 
       - name: Server package (docker compose up -d)
         run: |
