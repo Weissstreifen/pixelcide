@@ -123,7 +123,9 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | 1-2, wheel | crossbow, rocket launcher |
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
-| F2 | third person (look at your own paper body) |
+| F2 | debug numbers (FPS, timings, draw calls, GPU, movement, ping) |
+| F3 | third person (look at your own paper body) |
+| F8 | art style: pixel paper / ink drawing on old paper |
 | Esc | menu (resume, volume, Feel Studio, leave, quit) |
 | M | sound on / off |
 

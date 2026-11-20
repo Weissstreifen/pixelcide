@@ -55,6 +55,7 @@ func _ready() -> void:
 	_vm.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vm.size = Vector2(16, 16) * VM_SCALE
 	_vm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vm.material = InkStyle.vm_material()
 	root.add_child(_vm)
 	_flash = TextureRect.new()
 	_flash.texture = Tiles.texture("flash")
@@ -78,7 +79,7 @@ func _ready() -> void:
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
 	_hint = _label(root, 14, Control.PRESET_BOTTOM_LEFT, Vector2(24, -30))
 	_hint.modulate = Color(1, 1, 1, 0.6)
-	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 3rd person   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
+	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 debug   F3 3rd person   F8 ink style   Tab scores   G grenade (hold = cook)   RMB zoom   Esc release mouse"
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	_center.add_theme_font_size_override("font_size", 32)
