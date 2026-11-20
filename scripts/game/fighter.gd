@@ -57,6 +57,7 @@ var _mantle_cd := 0.0
 var _crouch_prev := false
 var _fall_speed := 0.0
 var sliding := false
+var _slide_dir := Vector3.ZERO   # a slide goes straight where you looked when it started (no sideways drift)
 
 # --- weapons: id -> {mag:int, reserve:int}
 var inventory := {}
@@ -330,6 +331,7 @@ func teleport_to(pos: Vector3, new_yaw: float) -> void:
 	_set_body_yaw(new_yaw)
 	var fwd := Vector3(-sin(new_yaw), 0, -cos(new_yaw))
 	velocity = Vector3(fwd.x * speed, maxf(velocity.y, 0.0), fwd.z * speed)
+	_slide_dir = fwd   # a slide keeps going out of the exit
 	teleport_count += 1
 	reset_physics_interpolation()
 	if controller and controller.has_method("on_teleport"):
@@ -487,28 +489,32 @@ func _update_movement(delta: float) -> void:
 	# slide start
 	var crouch_edge := cmd.crouch and not _crouch_prev
 	_crouch_prev = cmd.crouch
-	# on a slope (not going uphill) crouching always slides: gravity does the rest
-	var slope_slide := on_slope and Vector3(velocity.x, 0, velocity.z).dot(downhill) > -1.0
+	# on a slope (looking downhill, not going uphill) crouching always slides: gravity does the rest
+	var look := Vector3(-sin(yaw), 0, -cos(yaw))
+	var slope_slide := on_slope and Vector3(velocity.x, 0, velocity.z).dot(downhill) > -1.0 and look.dot(downhill) > 0.2
 	var fast := hspeed() >= Tuning.f("parkour.slide_min_speed")
 	if Tuning.b("parkour.slide_enabled") and on_floor and cmd.crouch and not sliding \
 			and ((fast and _slide_cd <= 0.0 and (crouch_edge or just_landed)) or slope_slide):
 		sliding = true
 		_slide_t = Tuning.f("parkour.slide_duration")
+		# the slide goes where you look: only the speed in that direction carries over, sideways
+		# momentum (strafing, landing from an air strafe) is dropped
+		_slide_dir = Vector3(-sin(yaw), 0, -cos(yaw))
+		var along := maxf(0.0, Vector3(velocity.x, 0, velocity.z).dot(_slide_dir))
 		if fast and _slide_cd <= 0.0:
 			_slide_cd = Tuning.f("parkour.slide_cooldown")
-			var hv := Vector3(velocity.x, 0, velocity.z)
-			var dir := hv.normalized() if hv.length() > 0.1 else wish_dir
 			# the boost tops out at slide_boost_max_speed: chaining slides is fun, not infinite speed
-			var boosted := hv.length() + Tuning.f("parkour.slide_boost")
-			var target := minf(boosted, maxf(hv.length(), Tuning.f("parkour.slide_boost_max_speed")))
-			velocity.x = dir.x * target
-			velocity.z = dir.z * target
+			var boosted := along + Tuning.f("parkour.slide_boost")
+			along = minf(boosted, maxf(along, Tuning.f("parkour.slide_boost_max_speed")))
+		velocity.x = _slide_dir.x * along
+		velocity.z = _slide_dir.z * along
 		Sfx.play_at("slide", global_position, 0.05)
 	if sliding:
-		if on_slope and Vector3(velocity.x, 0, velocity.z).dot(downhill) > 0.0:
+		if on_slope and _slide_dir.dot(downhill) > 0.2 and Vector3(velocity.x, 0, velocity.z).dot(downhill) > 0.0:
 			_slide_t = maxf(_slide_t, 0.2)   # going downhill: the slide doesn't run out
 		_slide_t -= delta
-		if _slide_t <= 0.0 or not cmd.crouch or (hspeed() < 2.0 and not on_slope):
+		var downhill_slide := on_slope and _slide_dir.dot(downhill) > 0.2
+		if _slide_t <= 0.0 or not cmd.crouch or (hspeed() < 2.0 and not downhill_slide):
 			sliding = false
 
 	var jumped_now := false
@@ -548,9 +554,12 @@ func _update_movement(delta: float) -> void:
 			wish_speed *= Tuning.f("duck.ground_speed_mult")
 		if not sliding:
 			hv = _accelerate(hv, wish_dir, wish_speed, Tuning.f("move.ground_accel"), delta)
-		elif on_slope:
-			# sliding on a slope: gravity pulls you along it (faster downhill, slower uphill)
-			hv += downhill * Tuning.f("move.gravity") * slope_sin * Tuning.f("parkour.slope_slide_accel") * delta
+		else:
+			if on_slope:
+				# sliding on a slope: gravity pulls you along it (faster downhill, slower uphill)
+				hv += downhill * Tuning.f("move.gravity") * slope_sin * Tuning.f("parkour.slope_slide_accel") * delta
+			# no sideways drift: only the speed along the slide direction stays
+			hv = _slide_dir * maxf(0.0, hv.dot(_slide_dir))
 	else:
 		var wish_speed := max_speed * wish_len
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)
