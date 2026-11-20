@@ -4,5 +4,8 @@
 	"jump.air_strafe": 7.8,
 	"jump.air_control": 4.0,
 	"jump.auto_bhop": false,
+	"saw.falloff_start": 200.0,
+	"saw.falloff_end": 300.0,
+	"saw.gravity": 11.5,
 	"game.volume": 0.02
 }

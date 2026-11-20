@@ -10,28 +10,6 @@ extends Node3D
 ## Another player's saw online is a ghost: it flies and bounces the same way (same level, same start)
 ## but does no damage; the shooter's client judges hits (favor the shooter).
 
-const SHADER_CODE := """
-shader_type spatial;
-render_mode unshaded, cull_disabled, shadows_disabled;
-uniform sampler2D tex : source_color, filter_nearest;
-uniform float spin = 30.0;
-void vertex() {
-	// always faces the camera (like the pickups), spinning in the screen plane
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
-}
-void fragment() {
-	float a = TIME * spin;
-	vec2 c = UV - 0.5;
-	vec2 r = vec2(cos(a) * c.x - sin(a) * c.y, sin(a) * c.x + cos(a) * c.y) + 0.5;
-	if (r.x < 0.0 || r.y < 0.0 || r.x > 1.0 || r.y > 1.0) discard;
-	vec4 t = texture(tex, r);
-	if (t.a < 0.5) discard;
-	ALBEDO = t.rgb;
-}
-"""
-
-static var _shader: Shader
-
 var shooter: Fighter
 var velocity := Vector3.ZERO
 var gid := 0xFFFF
@@ -48,23 +26,20 @@ func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
 	shooter = p_shooter
 	velocity = p_velocity
 	_life = Tuning.f("saw.life")
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER_CODE
+	# a flat disc lying horizontally (seen from above and below, edge-on at eye level), spinning around Y
 	_mesh = MeshInstance3D.new()
-	var q := QuadMesh.new()
+	var plane := PlaneMesh.new()
 	var size := Tuning.f("saw.size")
-	q.size = Vector2(size, size)
-	_mesh.mesh = q
-	var m := ShaderMaterial.new()
-	m.shader = _shader
-	m.set_shader_parameter("tex", Tiles.texture("saw"))
-	m.set_shader_parameter("spin", Tuning.f("saw.spin"))
-	_mesh.material_override = m
-	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_mesh.extra_cull_margin = 1.0
+	plane.size = Vector2(size, size)
+	_mesh.mesh = plane
+	_mesh.material_override = Tiles.sprite_material(Tiles.texture("saw"), false, true)
+	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	_mesh.visible = false
 	add_child(_mesh)
+
+
+func _process(delta: float) -> void:
+	_mesh.rotation.y = wrapf(_mesh.rotation.y + Tuning.f("saw.spin") * delta, 0.0, TAU)
 
 
 func launch_at(pos: Vector3) -> void:
@@ -144,16 +119,17 @@ func _fighter_hit(from: Vector3, dir: Vector3, max_d: float) -> Dictionary:
 			var h := f.paper.ray_hit(from + o, dir, best_d)
 			if not h.is_empty() and h.dist < best_d:
 				best_d = h.dist
-				best = {"pos": h.pos, "fighter": f, "head": h.head}
+				best = {"pos": h.pos, "fighter": f, "head": h.head, "dist": h.dist}
 	return best
 
 
+## `hit.dist` is how far along this step it hit (damage falloff counts the whole flight, bounces included).
 func _hit_fighter(hit: Dictionary, dir: Vector3) -> void:
 	var target: Fighter = hit.fighter
 	var game := Game.instance
 	var me: Fighter = shooter if is_instance_valid(shooter) else null
 	if not ghost:
-		var dmg := Tuning.f("saw.damage")
+		var dmg := Tuning.f("saw.damage") * Weapons.falloff("saw", _flown + hit.dist)
 		if target == me:
 			dmg *= Tuning.f("saw.self_damage_mult")
 		game.apply_hit(target, dmg, me, "saw", hit.head)

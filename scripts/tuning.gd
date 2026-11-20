@@ -66,6 +66,9 @@ func _define_all() -> void:
 	d("move.max_speed_cap", 16.0, 0, 60, 0.5, "Top speed from keys, strafe jumps and slides (knockback / pads can go beyond). 0 = no limit")
 	d("move.step_height", 0.55, 0, 1.5, 0.05, "Highest step you walk up without jumping (a level layer is 0.5 m)")
 	d("move.blast_speed_cap", 24.0, 0, 80, 0.5, "Explosions can't push you faster than this (stacked blasts, double boosts). 0 = no limit")
+	d("move.quick_turn_angle", 90.0, 15, 180, 5, "Q / E turn you this far left / right (degrees)")
+	d("move.quick_turn_time", 0.08, 0, 0.5, 0.01, "How long the quick turn takes (0 = instant)")
+	d("move.quick_turn_cooldown", 1.0, 0, 5, 0.05, "Seconds before the next quick turn")
 	d("move.knockback_mult", 1.0, 0, 5, 0.05, "Multiplier for all knockback received")
 
 	# --- Jump / air

@@ -45,8 +45,8 @@ func _process(delta: float) -> void:
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576,
 		Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
 		Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576])
-	lines.append("GPU %s (%s)   %s   vsync %s" % [RenderingServer.get_video_adapter_name(),
-		RenderingServer.get_video_adapter_api_version(), "ink style" if InkStyle.on else "pixel style",
+	lines.append("GPU %s (%s)   vsync %s" % [RenderingServer.get_video_adapter_name(),
+		RenderingServer.get_video_adapter_api_version(),
 		["off", "on", "adaptive", "mailbox"][DisplayServer.window_get_vsync_mode()]])
 	if g and g.player:
 		var f := g.player

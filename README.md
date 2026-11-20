@@ -118,14 +118,14 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | Ctrl / C / Shift | crouch – in the air: **duck jump** (feet tuck up, hitbox shrinks), at speed on the ground: slide |
 | LMB | fire |
 | RMB | crossbow zoom |
-| G / Q / MMB | grenade – hold to cook, release to throw |
+| G / MMB | grenade – hold to cook, release to throw |
 | R | reload |
 | 1-3, wheel | crossbow, rocket launcher, saw launcher |
 | Tab | scoreboard |
 | **F1** | **Feel Studio** |
+| Q / E | quick 90° turn left / right (1 s cooldown) |
 | F2 | debug numbers (FPS, timings, draw calls, GPU, movement, ping) |
 | F3 | third person (look at your own paper body) |
-| F8 | art style: pixel paper / ink drawing on old paper |
 | Esc | menu (resume, volume, Feel Studio, leave, quit) |
 | M | sound on / off |
 

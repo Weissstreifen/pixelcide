@@ -13,16 +13,15 @@ const W_PX := 8
 const H_PX := 16
 const EYE_PX := 13.5   # eye height in pixels measured from the feet (rows 2-3 of 16)
 
-const PAD_PX := 0.6     # the quads reach this far past the sprite: room for the ink style's paper margin
-
 const SHADER_CODE := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_opaque;
 uniform sampler2D front_tex : filter_nearest;
 uniform sampler2D back_tex : filter_nearest;
+uniform float row_start = 0.0;
+uniform float row_count = 16.0;
 uniform float flash = 0.0;
 uniform vec4 tint : source_color = vec4(1.0);
-global uniform float ink_style;   // F8: 0 pixel paper, 1 ink drawing (see InkStyle)
 varying float side;
 void vertex() {
 	// Plane normal is local -Z (the character's forward). Positive side = viewer in front.
@@ -32,68 +31,13 @@ void vertex() {
 	bool ortho = PROJECTION_MATRIX[3][3] != 0.0;
 	side = ortho ? n.z : dot(n, -p);
 }
-vec4 texel(bool front, ivec2 q) {
-	if (q.x < 0 || q.x > 7 || q.y < 0 || q.y > 15) return vec4(0.0);
-	return front ? texelFetch(front_tex, q, 0) : texelFetch(back_tex, q, 0);
-}
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) {
-	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 void fragment() {
 	bool front = side > 0.0;
-	// UV is in sprite pixels (x 0..8, y = row 0..16), plus PAD_PX of margin on the outer edges
-	vec2 p = vec2(front ? UV.x : 8.0 - UV.x, UV.y);
-	vec3 col;
-	if (ink_style < 0.5) {
-		if (p.x < 0.0 || p.x >= 8.0 || p.y < 0.0 || p.y >= 16.0) discard;
-		vec4 c = texel(front, ivec2(floor(p)));
-		if (c.a < 0.5) discard;
-		col = c.rgb * tint.rgb;
-	} else {
-		// a drawing cut out of paper: smooth (rounded) silhouette, a white paper margin around it,
-		// ink lines on the outline and between color areas; the lines boil like hand-drawn frames
-		float boil = floor(TIME * 7.0);
-		float wob = (vnoise(p * 2.3 + boil * 7.13) - 0.5) * 0.16;
-		vec2 g = p - 0.5;
-		ivec2 i = ivec2(floor(g));
-		vec2 f = fract(g);
-		f = f * f * (3.0 - 2.0 * f);
-		vec4 c00 = texel(front, i), c10 = texel(front, i + ivec2(1, 0));
-		vec4 c01 = texel(front, i + ivec2(0, 1)), c11 = texel(front, i + ivec2(1, 1));
-		float a00 = step(0.5, c00.a), a10 = step(0.5, c10.a), a01 = step(0.5, c01.a), a11 = step(0.5, c11.a);
-		float a = mix(mix(a00, a10, f.x), mix(a01, a11, f.x), f.y) + wob;
-		if (a < 0.16) discard;
-		vec3 paper = vec3(0.97, 0.94, 0.86) * (0.95 + 0.05 * vnoise(p * 9.0));
-		vec3 ink = vec3(0.10, 0.08, 0.08);
-		if (a < 0.38) {
-			col = paper;
-		} else if (a < 0.58) {
-			col = ink;
-		} else {
-			// the color of the nearest opaque pixel
-			float w00 = (1.0 - f.x) * (1.0 - f.y) * a00, w10 = f.x * (1.0 - f.y) * a10;
-			float w01 = (1.0 - f.x) * f.y * a01, w11 = f.x * f.y * a11;
-			vec4 c = c00; float w = w00;
-			if (w10 > w) { c = c10; w = w10; }
-			if (w01 > w) { c = c01; w = w01; }
-			if (w11 > w) { c = c11; w = w11; }
-			col = c.rgb * tint.rgb;
-			// ink between differently colored areas
-			ivec2 q = ivec2(floor(p));
-			vec2 fp = fract(p);
-			float lw = 0.07 + wob * 0.4;
-			ivec2 nx = q + ivec2(fp.x < 0.5 ? -1 : 1, 0);
-			ivec2 ny = q + ivec2(0, fp.y < 0.5 ? -1 : 1);
-			vec4 cq = texel(front, q), cx = texel(front, nx), cy = texel(front, ny);
-			bool lx = cq.a > 0.5 && cx.a > 0.5 && distance(cq.rgb, cx.rgb) > 0.3 && min(fp.x, 1.0 - fp.x) < lw;
-			bool ly = cq.a > 0.5 && cy.a > 0.5 && distance(cq.rgb, cy.rgb) > 0.3 && min(fp.y, 1.0 - fp.y) < lw;
-			if (lx || ly) col = ink;
-			else col *= 0.93 + 0.07 * vnoise(p * 11.0);   // a bit of paper grain in the color
-		}
-	}
-	ALBEDO = mix(col, vec3(1.0, 0.95, 0.9), flash);
+	float u = front ? UV.x : 1.0 - UV.x;
+	ivec2 px = ivec2(clamp(int(floor(u * 8.0)), 0, 7), clamp(int(floor(row_start + UV.y * row_count)), 0, 15));
+	vec4 c = front ? texelFetch(front_tex, px, 0) : texelFetch(back_tex, px, 0);
+	if (c.a < 0.5) discard;
+	ALBEDO = mix(c.rgb * tint.rgb, vec3(1.0, 0.95, 0.9), flash);
 }
 """
 
@@ -185,9 +129,12 @@ func rebuild() -> void:
 	flap.cast_shadow = cast
 	flap_n = clampi(Tuning.i("char.flap_pixels"), 1, 8)
 	var upper_rows := H_PX - flap_n
-	# the upper part gets the margin at the top, the flap at the bottom (none at the hinge between them)
-	upper.mesh = _quad(px, 0.0, upper_rows * px + PAD_PX * px, upper_rows, -PAD_PX)
-	flap.mesh = _quad(px, -flap_n * px - PAD_PX * px, 0.0, H_PX + PAD_PX, upper_rows)
+	upper.mesh = _quad(W_PX * px, 0.0, upper_rows * px)
+	flap.mesh = _quad(W_PX * px, -flap_n * px, 0.0)
+	_upper_mat.set_shader_parameter("row_start", 0.0)
+	_upper_mat.set_shader_parameter("row_count", float(upper_rows))
+	_flap_mat.set_shader_parameter("row_start", float(upper_rows))
+	_flap_mat.set_shader_parameter("row_count", float(flap_n))
 	held.cast_shadow = cast
 	_place_held()
 	apply_pose()
@@ -241,19 +188,15 @@ func eye_height(ducked: bool) -> float:
 	return (EYE_PX - (flap_n if ducked else 0)) * px
 
 
-## A quad from y0 to y1 (meters), PAD_PX wider than the sprite on both sides. UV is in sprite pixels:
-## UV.x = -PAD at +X (viewer-in-front's left) .. 8+PAD at -X; UV.y = row_bottom at y0 .. row_top at y1.
-static func _quad(p: float, y0: float, y1: float, row_bottom: float, row_top: float) -> ArrayMesh:
-	var hw := (W_PX * 0.5 + PAD_PX) * p
+static func _quad(w: float, y0: float, y1: float) -> ArrayMesh:
+	# UV.x = 0 at +X (viewer-in-front's left), 1 at -X. UV.y = 0 at top.
 	var verts := PackedVector3Array([
-		Vector3(hw, y1, 0), Vector3(-hw, y1, 0), Vector3(-hw, y0, 0),
-		Vector3(hw, y1, 0), Vector3(-hw, y0, 0), Vector3(hw, y0, 0),
+		Vector3(w * 0.5, y1, 0), Vector3(-w * 0.5, y1, 0), Vector3(-w * 0.5, y0, 0),
+		Vector3(w * 0.5, y1, 0), Vector3(-w * 0.5, y0, 0), Vector3(w * 0.5, y0, 0),
 	])
-	var u0 := -PAD_PX
-	var u1 := W_PX + PAD_PX
 	var uvs := PackedVector2Array([
-		Vector2(u0, row_top), Vector2(u1, row_top), Vector2(u1, row_bottom),
-		Vector2(u0, row_top), Vector2(u1, row_bottom), Vector2(u0, row_bottom),
+		Vector2(0, 0), Vector2(1, 0), Vector2(1, 1),
+		Vector2(0, 0), Vector2(1, 1), Vector2(0, 1),
 	])
 	var normals := PackedVector3Array()
 	for k in 6:

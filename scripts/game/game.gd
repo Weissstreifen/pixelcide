@@ -179,8 +179,6 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	InkStyle.init()
-	add_child(InkStyle.make_pass())
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, 35, 0)
 	sun.light_energy = 1.0
@@ -606,9 +604,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.message("Sound off (M)" if Sfx.muted else "Sound on", 1.2)
 	elif event.is_action_pressed("debug"):
 		debug_overlay.visible = not debug_overlay.visible
-	elif event.is_action_pressed("art_style"):
-		InkStyle.toggle()
-		hud.message("Ink drawing style (F8)" if InkStyle.on else "Pixel style (F8)", 1.2)
 	elif event.is_action_pressed("third_person"):
 		Tuning.set_value("camera.third_person", not Tuning.b("camera.third_person"))
 	elif event.is_action_pressed("release_mouse"):
