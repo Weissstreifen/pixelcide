@@ -53,7 +53,7 @@ static func now_ms() -> int:
 func connect_to(p_host: String, p_port: int, player_name: String, color: int) -> void:
 	host = p_host
 	port = p_port
-	_name = player_name.substr(0, 24)
+	_name = PlayerName.clean(player_name)   # 24 visible letters; the BBCode tags do not count
 	_color = color
 	var ip := p_host if p_host.is_valid_ip_address() else IP.resolve_hostname(p_host, IP.TYPE_IPV4)
 	if ip == "":
