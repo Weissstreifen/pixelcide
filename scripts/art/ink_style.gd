@@ -78,8 +78,8 @@ void fragment() {
 	float h2 = abs(fract((frag.x - frag.y + boil * 2.3) / 7.0) - 0.5);
 	float hatch = 0.0;
 	if (!sky) {
-		hatch = max(hatch, (1.0 - smoothstep(0.06, 0.14, h1)) * (1.0 - smoothstep(0.2, 0.34, hl)) * 0.55);
-		hatch = max(hatch, (1.0 - smoothstep(0.06, 0.14, h2)) * (1.0 - smoothstep(0.08, 0.18, hl)) * 0.6);
+		hatch = max(hatch, (1.0 - smoothstep(0.06, 0.14, h1)) * (1.0 - smoothstep(0.1, 0.2, hl)) * 0.5);
+		hatch = max(hatch, (1.0 - smoothstep(0.06, 0.14, h2)) * (1.0 - smoothstep(0.03, 0.09, hl)) * 0.55);
 	}
 	col = mix(col, ink, hatch);
 	col = mix(col, ink, edge * 0.92);

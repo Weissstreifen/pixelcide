@@ -3945,7 +3945,7 @@ spawn 5 0 -5 -135
 spawn -5 0 5 45
 spawn 5 0 5 -45
 pickup 0 4 0 weapon:rocket
-pickup 6 0 0 grenade
+pickup 6 0 0 weapon:saw
 pickup -6 0 0 ammo
 pickup 0 0 -12 weapon:rocket
 pickup 0 0 12 weapon:crossbow

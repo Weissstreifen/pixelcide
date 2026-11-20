@@ -321,6 +321,9 @@ func _aim_at(f: Fighter, t: Fighter, delta: float) -> Vector2:
 	var tp := t.center() + Vector3(0, 0.25, 0)
 	if f.weapon == "rocket":
 		tp = t.global_position + Vector3(0, 0.2, 0)   # rockets: aim at the feet (splash)
+	elif f.weapon == "saw":
+		# blades fly straight: lead the target
+		tp += t.velocity * f.eye_position().distance_to(tp) / maxf(1.0, Tuning.f("saw.speed"))
 	elif f.weapon == "crossbow":
 		# bolts: lead the target and aim above it for the drop
 		var flight := f.eye_position().distance_to(tp) / maxf(1.0, Tuning.f("crossbow.speed"))
@@ -389,12 +392,15 @@ func _can_see(o: Fighter) -> bool:
 
 
 func _pick_weapon(f: Fighter, dist: float) -> void:
-	# the crossbow, the rocket launcher at medium range (with hysteresis so it doesn't flip back and forth)
+	# the crossbow, the saw launcher up close, the rocket launcher at medium range (with hysteresis so it doesn't flip back and forth)
 	var want := "crossbow"
 	var lo := 5.0 if f.weapon == "rocket" else 6.0
 	var hi := 32.0 if f.weapon == "rocket" else 28.0
 	if dist > lo and dist < hi and _usable(f, "rocket"):
 		want = "rocket"
+	# saw blades up close (with hysteresis too)
+	if dist < (14.0 if f.weapon == "saw" else 11.0) and _usable(f, "saw"):
+		want = "saw"
 	if want != f.weapon and _usable(f, want):
 		f.cmd.select_slot = Weapons.slot_of(want)
 

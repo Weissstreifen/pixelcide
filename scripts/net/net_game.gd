@@ -5,7 +5,7 @@ extends Node
 ## shots into HIT claims (favor the shooter) and its grenades into GRENADE/EXPLODE, reports blast damage
 ## to itself, and applies what the server decides: health, deaths, spawns, frags, pickups.
 
-const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void", "rocket", "crossbow"]
+const WEAPON_IDS := ["pistol", "mg", "shotgun", "sniper", "grenade", "void", "rocket", "crossbow", "saw"]
 const NONE := 255
 ## Tuning keys that stay personal online (everything else comes from the server's rules).
 const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.decal_life",
@@ -227,6 +227,15 @@ func send_rocket(gid: int, pos: Vector3, vel: Vector3) -> void:
 	client.send_reliable(b.data_array)
 
 
+func send_saw(gid: int, pos: Vector3, vel: Vector3) -> void:
+	var b := NetClient.buffer()
+	b.put_u8(22)
+	b.put_u16(gid)
+	NetClient.put_vec3(b, pos)
+	NetClient.put_vec3(b, vel)
+	client.send_reliable(b.data_array)
+
+
 func send_chat(text: String) -> void:
 	var b := NetClient.buffer()
 	b.put_u8(16)
@@ -282,6 +291,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		44: _on_rocket(m)
 		45: _on_bolt(m)
 		46: _on_bolt_stuck(m)
+		48: _on_saw(m)
 		51: _on_snapshot(m)
 
 
@@ -465,6 +475,16 @@ func _on_rocket(m: StreamPeerBuffer) -> void:
 	r.gid = gid
 	_ghosts["r%d:%d" % [shooter.net_id if shooter else -1, gid]] = r
 	Sfx.play_at("shot_rocket", pos, 0.06)
+
+
+func _on_saw(m: StreamPeerBuffer) -> void:
+	var shooter := _fighter(m.get_u8())
+	var gid := m.get_u16()
+	var pos := NetClient.get_vec3(m)
+	var vel := NetClient.get_vec3(m)
+	var s := game.spawn_saw(shooter, pos, vel, true)
+	s.gid = gid
+	Sfx.play_at("shot_saw", pos, 0.06)
 
 
 func _on_explode(m: StreamPeerBuffer) -> void:

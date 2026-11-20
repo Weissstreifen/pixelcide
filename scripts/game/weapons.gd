@@ -1,14 +1,14 @@
 class_name Weapons
 ## Static weapon info + spread pattern generation. All stats live in Tuning ("<id>.<stat>").
 
-const IDS := ["crossbow", "rocket"]
-const NAMES := {"rocket": "Rocket Launcher", "crossbow": "Crossbow"}
-const SOUND := {"rocket": "shot_rocket", "crossbow": "shot_crossbow"}
+const IDS := ["crossbow", "rocket", "saw"]
+const NAMES := {"rocket": "Rocket Launcher", "crossbow": "Crossbow", "saw": "Saw Launcher"}
+const SOUND := {"rocket": "shot_rocket", "crossbow": "shot_crossbow", "saw": "shot_saw"}
 
 
 ## Weapons that fire a projectile instead of a hitscan shot.
 static func is_projectile(id: String) -> bool:
-	return id == "rocket" or id == "crossbow"
+	return id == "rocket" or id == "crossbow" or id == "saw"
 
 
 ## Weapons that zoom on right mouse.

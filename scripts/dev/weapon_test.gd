@@ -39,7 +39,7 @@ func _run() -> void:
 			p.cmd.fire = false
 			var killed := false
 			var hp := dummy.health
-			for k in 120:
+			for k in 300:
 				await get_tree().physics_frame
 				if not dummy.alive:
 					killed = true

@@ -877,6 +877,8 @@ func _shoot() -> void:
 		var rdir := Weapons.offset_dir(aim, offsets[0])
 		if weapon == "rocket":
 			game.spawn_rocket(self, from + rdir * 0.35 + aim * Vector3(0.15, -0.15, 0), rdir * Tuning.f("rocket.speed"))
+		elif weapon == "saw":
+			game.spawn_saw(self, from + rdir * 0.3 + aim * Vector3(0.1, -0.12, 0), rdir * Tuning.f("saw.speed"))
 		else:
 			game.spawn_bolt(self, from + rdir * 0.2, rdir * Tuning.f("crossbow.speed"))
 		offsets = []

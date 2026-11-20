@@ -317,9 +317,9 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 
 
 ## A kill feed line (BBCode: names keep their colors) with the weapon as an icon: {icon:crossbow} is
-## assets/sprites/killfeed_crossbow.png (also rocket, grenade, fall).
+## assets/sprites/killfeed_crossbow.png (also rocket, grenade, saw, fall).
 func _death_line(killer: Fighter, victim: Fighter, weapon_id: String) -> String:
-	var icon := "{icon:%s}" % (weapon_id if weapon_id in ["crossbow", "rocket", "grenade"] else "fall")
+	var icon := "{icon:%s}" % (weapon_id if weapon_id in ["crossbow", "rocket", "grenade", "saw"] else "fall")
 	if killer == null or killer == victim:
 		return "%s  %s" % [icon, victim.display_name]
 	return "%s  %s  %s" % [killer.display_name, icon, victim.display_name]
@@ -352,6 +352,8 @@ func _weapon_name(id: String) -> String:
 		return "Rocket"
 	if id == "crossbow":
 		return "Crossbow"
+	if id == "saw":
+		return "Saw"
 	return Weapons.NAMES.get(id, id)
 
 
@@ -535,6 +537,18 @@ func spawn_bolt(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) ->
 		b.gid = net.next_grenade_id()
 		net.send_bolt(b.gid, pos, vel)
 	return b
+
+
+func spawn_saw(shooter: Fighter, pos: Vector3, vel: Vector3, ghost := false) -> Saw:
+	var s := Saw.new()
+	s.setup(shooter, vel)
+	s.ghost = ghost
+	add_child(s)
+	s.launch_at(pos)
+	if net and not ghost and shooter == player:
+		s.gid = net.next_grenade_id()
+		net.send_saw(s.gid, pos, vel)
+	return s
 
 
 ## Keeps the newest `crossbow.persistent_bolts` stuck bolts of every player (bolt ladders).

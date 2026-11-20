@@ -22,6 +22,7 @@ const SECTIONS := [
 	["grenade", "Grenade"],
 	["rocket", "Rocket Launcher"],
 	["crossbow", "Crossbow"],
+	["saw", "Saw Launcher"],
 	["blast", "Explosions"],
 	["bots", "Bots"],
 	["game", "Game"],
@@ -174,6 +175,25 @@ func _define_all() -> void:
 	d("crossbow.cool_time", 4.0, 0.1, 30, 0.1, "A stuck bolt cools from red-hot to dark metal in this many seconds")
 	d("crossbow.persistent_bolts", 3, 0, 20, 1, "Stuck bolts each player keeps (a new one removes the oldest)")
 	d("crossbow.standable", true, 0, 0, 0, "Bolts stuck in walls are ledges you can stand on (bolt ladders)")
+
+	# --- Saw launcher: bouncing saw blades
+	_weapon("saw", {
+		"damage": 75.0, "interval": 0.55, "mag": 4, "reserve": 12, "reload": 1.6,
+		"spread": 0.0, "bloom": 0.0, "bloom_max": 0.0, "bloom_recover": 6.0,
+		"recoil_pitch": 1.2, "recoil_yaw": 0.3, "recoil_recover": 8.0, "kick": 12.0,
+		"pellets": 1, "range": 200.0, "falloff_start": 500.0, "falloff_end": 500.0, "falloff_min": 1.0,
+		"head_mult": 1.0, "auto": false, "move_spread": 1.0, "air_spread": 1.0, "crouch_spread": 1.0,
+	})
+	d("saw.speed", 26.0, 5, 120, 1, "Blade speed (m/s)")
+	d("saw.bounces", 4, 0, 20, 1, "How often a blade bounces off walls before it breaks")
+	d("saw.bounce_keep", 0.9, 0.1, 1, 0.01, "Speed a blade keeps on every bounce (1 = no loss)")
+	d("saw.life", 3.0, 0.2, 15, 0.1, "Seconds a blade flies at most")
+	d("saw.gravity", 0.0, 0, 30, 0.5, "Blade drop (m/s^2, 0 = flies straight)")
+	d("saw.hit_radius", 0.12, 0, 0.6, 0.01, "How far beside its center the blade still cuts (m)")
+	d("saw.self_hit", true, 0, 0, 0, "After its first bounce your own blade can hit you")
+	d("saw.self_damage_mult", 0.5, 0, 2, 0.05, "Damage multiplier when your own blade hits you")
+	d("saw.size", 0.45, 0.1, 2, 0.01, "Size of the blade sprite (m, only the look)")
+	d("saw.spin", 30.0, 0, 120, 1, "Blade spin (radians per second, only the look)")
 
 	# --- Grenade
 	d("grenade.count", 2, 0, 10, 1, "Grenades on spawn")

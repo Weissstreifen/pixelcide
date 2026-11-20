@@ -508,6 +508,10 @@ final class Server {
             r.u16(); r.vec3(); r.vec3();
             if (r.ok) relay(c, Msg.sBolt, m[1 .. r.pos]);
             break;
+        case Msg.saw:
+            r.u16(); r.vec3(); r.vec3();
+            if (r.ok) relay(c, Msg.sSaw, m[1 .. r.pos]);
+            break;
         case Msg.boltStuck: {
             r.u16(); r.vec3(); r.vec3();
             if (!r.ok) break;
