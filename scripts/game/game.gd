@@ -78,7 +78,7 @@ func _ready() -> void:
 
 	# local player
 	var online := _online_target()
-	player = _make_fighter(PlayerName.clean(str(launch.get("name", "You"))), int(launch.get("color", 0)))
+	player = _make_fighter(PlayerName.clean(str(launch.get("name", "Player"))), int(launch.get("color", 0)))
 	player_controller = PlayerController.new()
 	player.add_child(player_controller)
 	player_controller.attach(player)
