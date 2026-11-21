@@ -22,6 +22,7 @@ static var _img_cache: Dictionary = {}   # key -> Image (with swaps)
 static var _tex_cache: Dictionary = {}   # key -> ImageTexture
 static var _mat_cache: Dictionary = {}   # surface -> material
 static var _poll_t := 0.0
+static var _failed: Dictionary = {}      # names that could not be loaded (magenta), retried by poll()
 
 
 static func path_of(sprite_name: String) -> String:
@@ -42,13 +43,21 @@ static func _load_file(sprite_name: String) -> Image:
 		if img.load_png_from_buffer(bytes) != OK:
 			img = null
 	if img == null and ResourceLoader.exists(path):
-		var t: Texture2D = load(path)   # exported builds: the imported texture
-		if t:
-			img = t.get_image()
+		# exported builds: the sprites are imported as Images (importer "image"), read straight from the
+		# pack. A texture import would need a read back from the GPU, which can fail (magenta walls).
+		var res: Resource = load(path)
+		if res is Image:
+			img = (res as Image).duplicate()
+		elif res is Texture2D:
+			img = (res as Texture2D).get_image()
 	if img == null:
 		push_warning("missing sprite: " + path)
+		if exists(sprite_name):
+			_failed[sprite_name] = true   # there but failed to load: poll() tries again
 		img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
 		img.fill(Color.MAGENTA)
+	else:
+		_failed.erase(sprite_name)
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
@@ -165,7 +174,7 @@ static func poll(delta: float) -> void:
 	var changed := []
 	for sprite_name in _raw:
 		var t := FileAccess.get_modified_time(path_of(sprite_name))
-		if t != _mtime[sprite_name]:
+		if t != _mtime[sprite_name] or _failed.has(sprite_name):
 			_mtime[sprite_name] = t
 			changed.append(sprite_name)
 	if changed.is_empty():
@@ -192,6 +201,7 @@ static func poll(delta: float) -> void:
 static func clear() -> void:
 	_raw.clear()
 	_mtime.clear()
+	_failed.clear()
 	_img_cache.clear()
 	_tex_cache.clear()
 	_mat_cache.clear()
