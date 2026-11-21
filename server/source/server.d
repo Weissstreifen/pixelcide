@@ -81,6 +81,8 @@ struct Item { string kind; bool available = true; long respawnAt; }
 struct LevelInfo {
     string name;     // file stem
     uint hash;       // FNV-1a of the file bytes
+    uint rawSize;    // file size
+    immutable(ubyte)[] packed;   // the file, zlib-compressed: sent to players who don't have this version
     SpawnPoint[] spawns;
     Item[] items;
 }
@@ -92,6 +94,9 @@ LevelInfo loadLevelInfo(string path, out string warning) {
     LevelInfo li;
     li.name = baseName(path).stripExtension;
     li.hash = fnv1a(bytes);
+    li.rawSize = cast(uint) bytes.length;
+    import std.zlib : compress;
+    li.packed = (cast(const(ubyte)[]) compress(bytes, 9)).idup;
     auto lv = parseLevel(cast(const(char)[]) bytes, warning);
     foreach (ref t; lv.things) {
         if (t.kind == ThingKind.spawn)
@@ -123,6 +128,7 @@ final class Client {
     immutable(ubyte)[][] stuckBolts; // the newest BOLT_STUCK messages (as relayed), for players who join
     bool kick;                       // drop at the next tick (too many unacked messages)
     bool isBot;                      // a bot client the server started (JOIN flag bit 0)
+    long mapSentAt = -100_000;       // last map download (one every few seconds at most)
     bool urgent;                     // has something to send now (reliable message, PONG, a fresh STATE)
 
     bool alive;
@@ -591,6 +597,32 @@ final class Server {
             Writer w;
             w.u8(Msg.sName); w.u8(c.id); w.str8(n);
             broadcast(w.buf.idup);
+            break;
+        }
+        case Msg.mapRequest: {
+            // a player lacks the level (or has another version): send the file in pieces, then ITEMS again
+            // (its pickups are rebuilt with the level). Only levels of the rotation, never other files.
+            auto want = r.str8();
+            if (!r.ok) return;
+            auto t = now();
+            if (t - c.mapSentAt < 3000) return;
+            foreach (ref l; rotation) {
+                if (l.name != want) continue;
+                c.mapSentAt = t;
+                enum CHUNK = 1000;
+                for (size_t off = 0; off < l.packed.length; off += CHUNK) {
+                    auto part = l.packed[off .. min(off + CHUNK, l.packed.length)];
+                    Writer w;
+                    w.u8(Msg.sMapData); w.str8(l.name); w.u32(l.hash); w.u32(l.rawSize);
+                    w.u32(cast(uint) l.packed.length); w.u32(cast(uint) off); w.u16(cast(uint) part.length);
+                    w.bytes(part);
+                    send(c, w.buf.idup);
+                }
+                if (l.name == level.name) send(c, msgItems());
+                log("map download: #%s \"%s\" gets %s (%s bytes, %s packed)", c.id, c.name, l.name, l.rawSize,
+                    l.packed.length);
+                break;
+            }
             break;
         }
         case Msg.respawnMe:

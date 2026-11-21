@@ -74,19 +74,8 @@ func _on_accepted() -> void:
 			if not _is_personal(k):
 				merged[k] = rules[k]
 	Tuning.apply_dict(merged, true)
-	var expected := game.level.file_path.get_file().get_basename()
-	if client.level_name != expected:
-		# load the server's level (same name in levels/), before any spawn or item message arrives
-		var path := "res://levels/%s.level" % client.level_name
-		if FileAccess.file_exists(path):
-			game.switch_level(path)
-		else:
-			game.hud.message("The server runs level '%s', which you don't have" % client.level_name, 8.0)
-	var loaded := game.level.file_path.get_file().get_basename()
-	if client.level_name == loaded and client.level_hash != game.level.file_hash:
-		game.hud.message("Your copy of '%s' differs from the server's" % client.level_name, 6.0)
-	else:
-		game.hud.message("Connected - %s" % client.level_name, 2.0)
+	# the server's level, before any spawn or item message arrives (downloaded when we lack its version)
+	_use_level(client.level_name, client.level_hash, "Connected - ")
 
 
 func _is_personal(key: String) -> bool:
@@ -283,6 +272,7 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		38: _on_explode(m)
 		39: _on_match(m)
 		49: _on_level(NetClient.get_str8(m), m.get_u32())
+		54: _on_map_data(m)
 		40: _on_scores(m)
 		41: _on_chat(m.get_u8(), NetClient.get_str8(m))
 		47: _on_name(m.get_u8(), NetClient.get_str8(m))
@@ -532,15 +522,84 @@ func _on_match(m: StreamPeerBuffer) -> void:
 
 ## Map rotation: the server's next round is on another level. Load it now; SPAWN, SCORES and ITEMS follow.
 func _on_level(level_name: String, hash: int) -> void:
-	var path := "res://levels/%s.level" % level_name
-	if not FileAccess.file_exists(path):
-		game.hud.message("The server plays %s - this game does not have that map (update the game)" % level_name, 10.0)
+	_use_level(level_name, hash, "")
+
+
+# =========================================================================== maps from the server
+
+const MAP_DIR := "user://maps"
+var _download := {}   # {name, hash, size, total, data: PackedByteArray} while a map comes in
+
+
+## Plays the server's level `level_name` in the version `hash`: the game's own copy, one downloaded
+## earlier (user://maps), or else it asks the server for the file (MAP_REQUEST) and switches when it's here.
+func _use_level(level_name: String, hash: int, prefix: String) -> void:
+	if not level_name.is_valid_filename() or level_name.contains(".."):
 		return
+	var path := _local_level(level_name, hash)
+	if path != "":
+		_download = {}
+		if game.level.file_path != path:
+			game.switch_level(path)
+		game.hud.message(prefix + Hud.level_title(level_name), 2.5)
+		return
+	_download = {"name": level_name, "hash": hash, "data": PackedByteArray()}
+	var b := NetClient.buffer()
+	b.put_u8(23)
+	NetClient.put_str8(b, level_name)
+	client.send_reliable(b.data_array)
+	game.hud.message("Downloading the map %s from the server ..." % Hud.level_title(level_name), 30.0)
+	print("[net] downloading level %s (%08x)" % [level_name, hash])
+	# don't fall through the old level's floor meanwhile
+	game.player.velocity = Vector3.ZERO
+	game.player.set_physics_process(false)
+
+
+## A copy of the level with exactly this hash: in the game (levels/) or downloaded before (user://maps/).
+func _local_level(level_name: String, hash: int) -> String:
+	for path in ["res://levels/%s.level" % level_name, "%s/%s.level" % [MAP_DIR, level_name]]:
+		if FileAccess.file_exists(path) and LevelBuilder.fnv1a(FileAccess.get_file_as_bytes(path)) == hash:
+			return path
+	return ""
+
+
+## A piece of a level file (zlib), in order (reliable channel). When the last one is here: unpack, check,
+## save to user://maps and play it.
+func _on_map_data(m: StreamPeerBuffer) -> void:
+	var level_name := NetClient.get_str8(m)
+	var hash := m.get_u32()
+	var raw_size := m.get_u32()
+	var total := m.get_u32()
+	var offset := m.get_u32()
+	var n := m.get_u16()
+	var part: PackedByteArray = m.get_data(n)[1]
+	if _download.is_empty() or _download.name != level_name or _download.hash != hash:
+		return
+	var data: PackedByteArray = _download.data
+	if offset != data.size():
+		return   # out of order (can't happen on the reliable channel) - wait for the next request
+	data.append_array(part)
+	_download.data = data
+	if data.size() < total:
+		game.hud.message("Downloading the map %s from the server ... %d %%" % [Hud.level_title(level_name), 100 * data.size() / maxi(1, total)], 30.0)
+		return
+	_download = {}
+	game.player.set_physics_process(true)
+	var raw := data.decompress(raw_size, FileAccess.COMPRESSION_DEFLATE)
+	if raw.size() != raw_size or LevelBuilder.fnv1a(raw) != hash:
+		game.hud.message("The map %s from the server is broken" % Hud.level_title(level_name), 8.0)
+		return
+	DirAccess.make_dir_recursive_absolute(MAP_DIR)
+	var path := "%s/%s.level" % [MAP_DIR, level_name]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		game.hud.message("Can't save the map %s (%s)" % [level_name, error_string(FileAccess.get_open_error())], 8.0)
+		return
+	f.store_buffer(raw)
+	f.close()
+	print("[net] level %s downloaded (%d bytes) -> %s" % [level_name, raw_size, path])
 	game.switch_level(path)
-	if game.level.file_hash != hash:
-		game.hud.message("Your copy of %s differs from the server's - update the game" % Hud.level_title(level_name), 6.0)
-	else:
-		game.hud.message(Hud.level_title(level_name), 2.5)
+	game.hud.message("Map %s downloaded" % Hud.level_title(level_name), 2.5)
 
 
 func _on_scores(m: StreamPeerBuffer) -> void:

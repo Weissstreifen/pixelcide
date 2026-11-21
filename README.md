@@ -63,6 +63,10 @@ cd server && dub build
 `tools/online_soak.sh <level> <bots> <seconds>` runs a local server with headless bot clients and counts
 the kills (compare with the offline `--soak`).
 
+Players who don't have the server's version of a level get it from the server when they join or the map
+changes (saved in the game's user folder, `maps/`), so a new or edited map only has to be on the server.
+Models (`.bbmodel`) and new surface textures a level uses are not sent.
+
 Several levels are a map rotation: every round lasts `--round-time` seconds (the timer is shown at the
 top), then the winner screen and the next map. `--min-players` starts bot clients with `--bot-cmd` while
 humans are on, and lets them go when humans take their places.

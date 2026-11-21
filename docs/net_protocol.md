@@ -1,4 +1,4 @@
-# Network protocol (version 2)
+# Network protocol (version 3)
 
 UDP, one dedicated server (`server/`, D) and up to 16 Godot clients. Default port **27500**.
 
@@ -33,7 +33,7 @@ u8  kind
 
 | kind | name | direction | body |
 |---|---|---|---|
-| 1 | CONNECT | c -> s | `u16 version (=2; a different one gets REJECT)`, `str8 name`, `u8 color`, optional `u8 flags` (bit 0: a bot the server started) . Resent every 250 ms until ACCEPT or REJECT. |
+| 1 | CONNECT | c -> s | `u16 version (=3; a different one gets REJECT)`, `str8 name`, `u8 color`, optional `u8 flags` (bit 0: a bot the server started) . Resent every 250 ms until ACCEPT or REJECT. |
 | 2 | ACCEPT | s -> c | `u8 your_id`, `u32 token`, `str8 level_name` (file stem, e.g. `arena_01`), `u32 level_hash` (FNV-1a 32 of the level file bytes), `str16 rules` (JSON object of tuning overrides, `{}` if none) |
 | 3 | REJECT | s -> c | `str8 reason` |
 | 4 | DATA | both | see below |
@@ -76,6 +76,7 @@ Every message starts with a `u8` type.
 | 19 | BOLT | `u16 gid`, `vec3 pos`, `vec3 velocity` (a crossbow bolt was fired; its hit is a normal HIT claim) |
 | 20 | BOLT_STUCK | `u16 gid`, `vec3 tip`, `vec3 dir` (your bolt stuck in the world; everyone places it exactly there) |
 | 21 | NAME | `str8 name` (a new name, BBCode allowed; clients clean it before showing it) |
+| 23 | MAP_REQUEST | `str8 name` (we don't have this version of the server's level: send it; only levels of the server's rotation, at most one download every 3 s) |
 | 22 | SAW | `u16 gid`, `vec3 pos`, `vec3 vel` (you threw a saw blade; others fly and bounce a ghost of it, your client judges its hits) |
 | 17 | RESPAWN_ME | (empty) asks for a respawn now, e.g. after joining or when stuck dead |
 
@@ -101,6 +102,7 @@ Every message starts with a `u8` type.
 | 46 | BOLT_STUCK | `u8 shooter` + the client BOLT_STUCK body. The server keeps the newest 3 per player and sends them to players who join; a client drops a player's oldest stuck bolt when a 4th arrives, removes a player's bolts on LEAVE and all of them when a new match starts. |
 | 47 | NAME | `u8 id`, `str8 name` (someone changed their name; to everyone) |
 | 48 | SAW | `u8 shooter` + the client SAW body |
+| 54 | MAP_DATA | `str8 name`, `u32 hash`, `u32 size`, `u32 packed_total`, `u32 offset`, `u16 n`, `n bytes` (a piece of the zlib-compressed level file, 1000 bytes each, in order; after the last piece the server sends ITEMS again. The client unpacks, checks the hash, saves it to `user://maps/<name>.level` and plays it) |
 | 49 | LEVEL | `str8 name`, `u32 hash` (map rotation: load `levels/<name>.level` now; the spawns, SCORES and ITEMS of the new round follow) |
 | 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
 
@@ -141,6 +143,9 @@ except the `camera.*` and `game.volume` keys), and reads these keys itself (defa
   reached) MATCH over names the player with the most frags; 10 s later LEVEL switches everyone to the next
   level, then scores reset, everyone respawns and items reset as above. Pickups are refused while the
   round is over.
+- Maps: on ACCEPT and LEVEL the client looks for the level with that hash in the game (`levels/`) and in
+  `user://maps/`; if neither has it, MAP_REQUEST, and the server sends the file (MAP_DATA). Models
+  (`.bbmodel`) and new surfaces a level uses are not sent.
 - Bots (`--min-players`, `--bot-cmd`): while humans are connected the server starts bot clients (headless
   game clients with `--net-bot`, JOIN flag bit 0) until there are min-players players, and drops the newest
   bot when a human needs the place.

@@ -9,7 +9,7 @@ signal failed(reason: String)
 signal message(type: int, buf: StreamPeerBuffer)
 
 const MAGIC := 0x31504150
-const VERSION := 2   # must match PROTOCOL_VERSION in server/source/protocol.d (docs/net_protocol.md)
+const VERSION := 3   # must match PROTOCOL_VERSION in server/source/protocol.d (docs/net_protocol.md)
 const MAX_PACKET := 1200
 const K_CONNECT := 1
 const K_ACCEPT := 2
