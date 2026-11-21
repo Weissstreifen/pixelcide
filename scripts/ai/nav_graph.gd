@@ -164,3 +164,11 @@ func link_kind(from: int, to: int) -> String:
 		if l[0] == to:
 			return l[1]
 	return "walk"
+
+
+## A jump pad's node (its links out are "pad" launches): stepping onto it already counts as arriving.
+func is_pad(i: int) -> bool:
+	for l in links[i]:
+		if l[1] == "pad":
+			return true
+	return false

@@ -60,6 +60,9 @@ cd server && dub build
     --min-players 6 --bot-cmd "godot --headless --path .. -- --connect 127.0.0.1:{port} --net-bot --name {name}"
 ```
 
+`tools/online_soak.sh <level> <bots> <seconds>` runs a local server with headless bot clients and counts
+the kills (compare with the offline `--soak`).
+
 Several levels are a map rotation: every round lasts `--round-time` seconds (the timer is shown at the
 top), then the winner screen and the next map. `--min-players` starts bot clients with `--bot-cmd` while
 humans are on, and lets them go when humans take their places.

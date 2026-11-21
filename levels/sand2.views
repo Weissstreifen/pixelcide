@@ -1,13 +1,11 @@
 # name x y z yaw pitch  (feet position, degrees; yaw 0 = north, 90 = west)
-overview_se 30 14 30 45 -30
-site_ne 12 0 -20 -60 5
-site_from_rampart 32 3.5 -34 135 -15
-gatehouse_roof -4 6 -22 -90 -15
-market_inside -14 0 -24 100 0
-market_roof -28 4.5 -33 -60 -15
-long_hall -32.5 0 -18 180 0
-west_yard -28 0 -12 -70 0
-plaza_catwalk 0 3.5 -8 180 -10
-plaza_ground 8 0 0 90 5
-tower_roof 22 6.5 -8 60 -20
-site_sw -12 0 20 120 5
+overview 14 13 14 45 -40
+plaza 7 0 6 135 0
+catwalk 0 3.5 -8 180 -12
+courtyard_ne 8 0 -12 -70 0
+arcade -6 0 -15 95 0
+arcade_roof -18 3.5 -18 -45 -12
+house_n_inside 3 0 -11 90 0
+tower_w_floor2 -13 3 -4 -100 -5
+tower_w_roof -17 5.5 -4 -110 -25
+east_street 15 0 -7 120 0

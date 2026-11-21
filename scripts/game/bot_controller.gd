@@ -210,7 +210,8 @@ func _update_nav(f: Fighter, nav: NavGraph, delta: float) -> void:
 		var p := nav.points[_path[_pi]]
 		var d := p - f.global_position
 		var flat := Vector2(d.x, d.z).length()
-		if flat < 0.9 and d.y > -1.2 and d.y < 0.8:
+		var on_pad := nav.is_pad(_path[_pi]) and flat < 1.4 and absf(d.y) < 1.5   # the pad launches us on contact
+		if (flat < 0.9 and d.y > -1.2 and d.y < 0.8) or on_pad:
 			stats["done:" + _man.kind] = stats.get("done:" + _man.kind, 0) + 1
 			stats["max_y"] = maxf(stats.get("max_y", 0.0), f.global_position.y)
 			_pi += 1

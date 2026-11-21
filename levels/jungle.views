@@ -1,13 +1,14 @@
 # name x y z yaw pitch (feet position, degrees)
-01_temple_north 0 0.5 -21 180 8
-02_temple_from_nw -18 0 -17 -135 12
-03_ambulatory -9 0 0 0 0
-04_chamber 0 0 -5 180 8
-05_altar_top 0 7.5 -2 180 -10
-06_moat_north 6 -2 -21 90 0
-07_tree_platform -24.5 3 -24.5 45 20
-08_canopy -27 9.5 -27 -135 -15
-09_bridge_ring -20 3 -29 -90 0
-10_high_bridge -25 3 0 -90 0
-11_outer_south 17 0 33 70 3
-12_overview -32 9.5 -32 -135 -30
+01_north_stairs 0.5 0 -16.5 180 10
+02_from_nw -16.5 0 -16.5 -135 12
+03_hall -5 0 -0.5 0 0
+04_chamber 0 0 -2.5 180 15
+05_altar_top 0 5 -3.5 180 -10
+06_west_tree -10.5 3 -9.5 45 25
+07_canopy -13.5 8.5 -5.5 -120 -20
+08_bridge_to_temple -11 3 -4 -90 -5
+09_shrine_ne 5 0 -16.5 -90 12
+10_shrine_room 12.5 0.5 -11 180 0
+11_overview 15.5 8.5 4 75 -20
+12_from_altar 0 5 3.5 0 -12
+13_south_ground -3 0 16.5 0 8

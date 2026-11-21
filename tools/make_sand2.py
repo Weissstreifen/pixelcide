@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Generates levels/sand2.level: a desert town (docs/level_format.md, version 2).
+"""Generates levels/sand2.level: a compact desert town (docs/level_format.md, version 2).
 
-Layout (180 degree rotational symmetry around the centre, so both halves play the same):
-  - two open courtyards ("sites") in the NE and SW corners, each with a raised dais, crates and a
-    rampart along the outer wall, walled off from the town by a sandstone wall with an arch;
-  - next to each site a two-storey gatehouse (stairs to a balcony and the roof) and a narrow alley
-    with beams along the outer wall;
-  - a covered market (pillars, stalls, roof reachable by a wooden ramp or a crate stack) in the NW / SE;
-  - a long covered hall along the west / east wall with staggered crates (the flank route);
-  - the contested middle: a plaza with planters, crossed by a wooden catwalk between two flat-roofed
-    houses, a three-level watchtower per side joined to the house roofs by a plank bridge,
-    and a flat-roofed house reached with a jump pad.
-Heights: ground 0, dais 1.5, roofs / catwalk 3.5, market roof 4.5, tower and gatehouse roofs 6 / 6.5.
+40 x 40 m inside sandstone walls, 180 degree rotational symmetry around the centre. Every route leads
+into the plaza in the middle (the main fight area), there is no loop along the outer wall:
+  - the plaza: planters, crates, a wooden catwalk at 3.5 m crossing it north-south, a ramp up to it;
+  - the catwalk ends on the flat roofs of two houses (N and S, stairs inside), each joined to the roof
+    of a covered market arcade next to it, so the roofs form a second level across the map;
+  - two small courtyards in the NE / SW corners with a raised dais and crates, walled from the street by
+    a wall with an arch;
+  - two-storey towers on the W / E side (stairs inside, a jump pad onto the 5.5 m roof, windows onto
+    the plaza).
+Heights: ground 0, dais 1, roofs / catwalk 3.5, tower floor 3, tower roofs 5.5.
 
-Grid: 1 m cells, 0.5 m layers, sand ground from y -1 to 0, outer walls 10.5 m (out of jump +
-mantle reach from the 7 m gatehouse parapet).
+Grid: 1 m cells, 0.5 m layers, sand ground from y -1 to 0, outer walls 9.5 m + crenellations
+(out of jump + mantle reach from the highest roof).
 """
 import math, sys
 
-OX, OY, OZ = -36.0, -1.0, -36.0
-SX, SY, SZ = 72, 24, 72
+OX, OY, OZ = -20.0, -1.0, -20.0
+SX, SY, SZ = 40, 24, 40
+H = 0.5
+cells = bytearray(b"." * (SX * SY * SZ))
+palette = {}
+objects = []
 H = 0.5
 cells = bytearray(b"." * (SX * SY * SZ))
 palette = {}
@@ -159,179 +162,93 @@ def door_leaves_z(xw, z0, z1, h=2.5):
     box(xw, xw + 1, z0, z1, h, h + 0.5, "sandstone")
 
 # =============================================================================== ground + outer wall
-box(-36, 36, -36, 36, -1, 0, "sand")
-for (x0, x1, z0, z1) in [(-36, 36, -36, -35), (-36, 36, 35, 36), (-36, -35, -36, 36), (35, 36, -36, 36)]:
+box(-20, 20, -20, 20, -1, 0, "sand")
+for (x0, x1, z0, z1) in [(-20, 20, -20, -19), (-20, 20, 19, 20), (-20, -19, -20, 20), (19, 20, -20, 20)]:
     box(x0, x1, z0, z1, 0, 9.5, "sandstone")
     box(x0, x1, z0, z1, 8.5, 9.0, "adobe")                       # plaster band near the top
-for i in range(-36, 36, 2):                                        # crenellations
-    for (x0, x1, z0, z1) in [(i, i + 1, -36, -35), (i, i + 1, 35, 36), (-36, -35, i, i + 1), (35, 36, i, i + 1)]:
+    box(x0, x1, z0, z1, 0, 0.5, "adobe")
+for i in range(-20, 20, 2):                                        # crenellations
+    for (x0, x1, z0, z1) in [(i, i + 1, -20, -19), (i, i + 1, 19, 20), (-20, -19, i, i + 1), (19, 20, i, i + 1)]:
         box(x0, x1, z0, z1, 9.5, 10.5, "sandstone")
 
 # =============================================================================== one half (twice)
 def half():
-    # ---------------------------------------------------------------- site (NE courtyard)
-    box(7, 34, -34, -18, -0.5, 0, "sandstone")                    # paving
-    box(8, 33, -33, -19, -0.5, 0, "brick")
-    box(9, 32, -32, -20, -0.5, 0, "sandstone")
-    # dais with a ramp (west) and steps (south)
-    box(22, 30, -31, -25, 0, 1.5, "sandstone")
-    box(22, 30, -31, -25, 1.0, 1.5, "adobe")
-    ramp(19, 22, -30, -26, 0, 1.5, "e", "sandstone", fill_below_to=0)
-    box(24, 28, -25, -24, 0, 1.0, "sandstone")
-    box(24, 28, -24, -23, 0, 0.5, "sandstone")
-    crate(27, -30, 2, 2, 1.0, 1.5)
-    crate(23, -30, 1, 1, 1.0, 1.5)
-    pickup(25.5, 1.5, -27.5, "weapon:rocket")
-    # crates around the site
-    crate(10, -30, 2, 2, 2.0); crate(12, -29, 1, 1, 1.0); crate(10, -28, 1, 1, 1.0)
-    crate(14, -23, 2, 2, 1.5); crate(16, -22, 1, 1, 1.0)
-    crate(31, -22, 2, 2, 2.0); crate(33, -22, 1, 1, 1.0); crate(31, -20, 1, 1, 1.0)
-    # rampart along the north wall with a ramp up from the west
-    box(15, 35, -35, -33, 0, 3.5, "adobe")
-    box(15, 35, -35, -33, 0, 0.5, "sandstone")
-    box(15, 35, -35, -33, 3.0, 3.5, "sandstone")
-    box(15, 35, -33, -32, 0, 0.5, "sandstone")
-    ramp(8, 15, -35, -33, 0, 3.5, "e", "sandstone", fill_below_to=0)
-    crate(22, -35, 1, 1, 1.0, 3.5)
-    pickup(33.5, 3.5, -34, "grenade")
-    # wall between site and town, an arch in the middle (open at both ends)
-    box(9, 27, -17, -16, 0, 4.0, "sandstone")
-    box(9, 27, -17, -16, 3.0, 3.5, "adobe")
-    for i in range(9, 27, 2):
-        box(i, i + 1, -17, -16, 4.0, 4.5, "sandstone")
-    arch_x(16, 20, -17, 3.5)
-    box(15, 16, -18, -15, 0, 4.5, "sandstone")                    # arch piers
-    box(20, 21, -18, -15, 0, 4.5, "sandstone")
-    spawn(32.5, 0, -29.5, 135)
+    # ---------------------------------------------------------------- courtyard (NE corner)
+    box(6, 19, -19, -9, -0.5, 0, "sandstone")                     # paving
+    box(7, 18, -18, -10, -0.5, 0, "brick")
+    box(8, 17, -17, -11, -0.5, 0, "sandstone")
+    box(13, 19, -19, -14, 0, 1.0, "sandstone")                    # dais
+    box(13, 19, -19, -14, 0.5, 1.0, "adobe")
+    box(12, 13, -18, -14, 0, 0.5, "sandstone")                    # steps
+    box(14, 18, -14, -13, 0, 0.5, "sandstone")
+    crate(17, -19, 2, 2, 1.0, 1.0)
+    pickup(15.5, 1.0, -16.5, "grenade")
+    crate(7, -18, 2, 2, 1.5); crate(9, -18, 1, 1, 1.0)
+    crate(9, -13, 2, 1, 1.0); crate(16, -11, 2, 2, 1.5)
+    # wall between courtyard and the east street, with an arch
+    box(10, 19, -9, -8, 0, 3.5, "sandstone")
+    box(10, 19, -9, -8, 2.5, 3.0, "adobe")
+    for i in range(10, 19, 2):
+        box(i, i + 1, -9, -8, 3.5, 4.0, "sandstone")
+    arch_x(13, 17, -9, 3.0)
+    spawn(17.5, 1.0, -17.5, 135)
 
-    # ---------------------------------------------------------------- gatehouse (two storeys)
-    house(-6, 4, -31, -19, 6.0, wall="adobe", floors=(3.0,))
-    ramp(-5, 1, -30, -28, 0, 3.0, "e", "wood", fill_below_to=0)       # stairs to floor 2
-    ramp(-3, 3, -22, -20, 3.0, 3.0, "w", "wood", fill_below_to=3.0)   # stairs to the roof
-    arch_z(3, -27, -24, 3.0)                                             # east door (site)
-    arch_z(-6, -27, -24, 3.0)                                            # west door (yard)
-    arch_x(-3, 0, -20, 3.0)                                              # south door (street)
-    air(3, 4, -26, -24, 3.0, 5.5)                                        # balcony door
-    box(4, 6, -27, -23, 2.5, 3.0, "wood")                                # balcony
-    box(5, 6, -27, -23, 3.0, 3.5, "wood")                                # balcony rail
-    for zz in (-30, -22):
-        air(3, 4, zz, zz + 2, 4.0, 5.5)                                  # windows over the site
-    air(-6, -5, -30, -28, 4.0, 5.5)
-    air(-5, -3, -20, -19, 4.0, 5.5)
-    pickup(-2.5, 3.0, -25, "health")
-    spawn(-3.5, 3.0, -25.5, -90)
-    crate(1, -30, 2, 1, 1.0, 3.0)                                        # stuff upstairs
-    # north alley between the gatehouse and the outer wall: beams overhead
-    for bx in (-4, 0):
-        box(bx, bx + 1, -35, -31, 3.5, 4.0, "wood")
-    door_leaves_x(-1, 1, -36)                                            # a door in the outer wall
+    # ---------------------------------------------------------------- house N (catwalk end), against the wall
+    house(-5, 5, -19, -9, 3.5, wall="adobe")
+    ramp(-4, 3, -18, -16, 0, 3.5, "e", "wood", fill_below_to=0)    # stairs to the roof
+    arch_x(-4, -1, -10, 2.5)                                         # south door (plaza)
+    arch_z(-5, -13, -10, 2.5)                                        # west door
+    arch_z(4, -13, -10, 2.5)                                         # east door (courtyard)
+    air(-1, 1, -10, -9, 3.5, 4.5)                                    # parapet gap for the catwalk
+    air(-5, -4, -18, -13, 3.5, 4.5)                                  # parapet gap to the arcade roof
+    air(1, 3, -10, -9, 1.0, 2.5)                                     # window
+    crate(1, -13, 1, 2, 1.0)
+    pickup(-2, 0, -12, "health")
+    spawn(2, 0, -12.5, 180)
+    ramp(1, 8, -9, -7, 0, 3.5, "w", "sandstone", fill_below_to=0)    # plaza ramp up to the catwalk
 
-    # ---------------------------------------------------------------- yard between gatehouse and market
-    crate(-10, -21, 2, 2, 1.0)                                           # crate stack up to the market roof
-    crate(-10, -23, 1, 2, 2.5)
-    crate(-9, -33, 2, 2, 1.5)
-    crate(-8, -31, 1, 1, 1.0)
+    # ---------------------------------------------------------------- market arcade (NW), roof joins house N
+    box(-19, -5, -19, -13, 3.0, 3.5, "adobe")                         # roof slab
+    box(-19, -5, -19, -13, 2.5, 3.0, "wood")                          # beams
+    air(-18, -5, -18, -14, 2.5, 3.0)
+    for px in (-18, -14, -10, -6):
+        box(px, px + 1, -14, -13, 0, 3.0, "sandstone")
+        box(px, px + 1, -14, -13, 0, 0.5, "adobe")
+    box(-19, -5, -14, -13, 3.5, 4.0, "adobe")                         # parapet along the street
+    air(-9, -7, -14, -13, 3.5, 4.0)
+    box(-17, -14, -18, -17, 0, 1.0, "wood")                           # stall counter
+    crate(-11, -18, 2, 1, 1.0); crate(-8, -16, 1, 1, 1.5)
+    pickup(-13, 0, -15.5, "weapon:saw")
+    pickup(-12, 3.5, -17, "ammo")
+    crate(-16, -18, 1, 1, 1.0, 3.5)
+    spawn(-16.5, 0, -15.5, -150)
+    # crate steps from the yard up to the arcade roof
+    crate(-9, -13, 2, 1, 1.0)
+    crate(-9, -12, 2, 1, 2.0)
+    box(-9, -7, -14, -13, 2.5, 3.0, "sandstone")                      # ledge (pillar gap filled)
 
-    # ---------------------------------------------------------------- covered market
-    box(-30, -10, -35, -21, 4.0, 4.5, "adobe")                          # roof slab
-    box(-30, -10, -35, -21, 3.5, 4.0, "wood")                           # beams under it
-    air(-29, -11, -34, -22, 3.5, 4.0)
-    for bz in (-31, -26):
-        box(-29, -11, bz, bz + 1, 3.5, 4.0, "wood")
-    for px in (-30, -25, -20, -15, -11):
-        for pz in (-28, -22):
-            box(px, px + 1, pz, pz + 1, 0, 4.0, "sandstone")
-            box(px, px + 1, pz, pz + 1, 0, 0.5, "adobe")
-    box(-30, -29, -35, -28, 0, 4.0, "sandstone")                        # back corner piers
-    box(-11, -10, -35, -32, 0, 4.0, "sandstone")
-    # parapet on the roof (gaps at the ramp and the crate stack)
-    box(-30, -10, -22, -21, 4.5, 5.0, "adobe")
-    air(-12, -10, -22, -21, 4.5, 5.0)
-    box(-30, -29, -35, -21, 4.5, 5.0, "adobe")
-    box(-11, -10, -35, -21, 4.5, 5.0, "adobe")
-    air(-11, -10, -23, -21, 4.5, 5.0)
-    ramp(-29, -27, -33, -23, 0, 4.5, "n", "wood", fill_below_to=0)     # wooden ramp to the roof
-    # stalls (counters, awnings, goods)
-    for (sx0, sx1) in [(-24, -21), (-18, -14)]:
-        box(sx0, sx1, -32, -31, 0, 1.0, "wood")
-        box(sx0, sx1, -33, -30, 2.5, 3.0, "adobe")                      # awning
-    crate(-22, -26, 2, 1, 1.0); crate(-17, -25, 1, 1, 1.5); crate(-13, -27, 1, 2, 1.0)
-    pickup(-20, 4.5, -30, "grenade")
-    crate(-17, -33, 2, 2, 1.5, 4.5); crate(-24, -26, 1, 1, 1.0, 4.5)     # junk on the market roof
-    spawn(-24.5, 0, -24.5, 180)
+    # ---------------------------------------------------------------- tower W (two storeys)
+    house(-19, -11, -6, 3, 5.5, wall="adobe", floors=(3.0,), parapet=0.5)
+    ramp(-18, -16, -4, 2, 0, 3.0, "n", "wood", fill_below_to=0)       # stairs to floor 2
+    ramp(-14, -12, -5, 0, 3.0, 2.5, "s", "wood", fill_below_to=3.0)    # stairs to the roof
+    arch_z(-12, -2, 1, 2.5)                                            # east door (plaza)
+    arch_x(-17, -14, -6, 2.5)                                          # north door
+    air(-12, -11, -5, -3, 4.0, 5.0)                                    # windows onto the plaza
+    air(-12, -11, 0, 2, 4.0, 5.0)
+    air(-17, -15, 2, 3, 4.0, 5.0)
+    pickup(-17, 3.0, -5, "health")
+    spawn(-15.5, 3.0, 1, -90)
 
-    # ---------------------------------------------------------------- long hall along the west wall
-    box(-30, -29, -19, 10, 0, 4.5, "sandstone")                          # its east wall
-    box(-35, -29, -19, 10, 3.5, 4.0, "wood")                             # roof
-    box(-35, -29, -19, 10, 4.0, 4.5, "adobe")
-    for bz in range(-17, 10, 4):
-        box(-35, -30, bz, bz + 1, 3.0, 3.5, "wood")                      # beams
-    arch_z(-30, -9, -6, 3.0)                                             # side door to the west yard
-    for wz in (-15, 3):
-        air(-30, -29, wz, wz + 2, 1.5, 2.5)                              # small windows
-    box(-35, -29, -20, -19, 3.0, 4.5, "sandstone")                       # lintels over both ends
-    box(-35, -29, 10, 11, 3.0, 4.5, "sandstone")
-    box(-36, -35, -19, 10, 3.0, 3.5, "adobe")
-    crate(-35, -14, 2, 2, 1.5); crate(-32, -3, 2, 1, 1.0); crate(-35, 4, 1, 2, 2.0)
-    crate(-31, 7, 1, 1, 1.0)
-    pickup(-33, 0, 0, "weapon:saw")
-    spawn(-32.5, 0, -17, 180)
-
-    # ---------------------------------------------------------------- west yard
-    crate(-24, -14, 2, 2, 1.5); crate(-22, -14, 1, 1, 1.0)
-    crate(-11, -9, 2, 1, 1.0)
-    pad(-17, 0, -9.5, 0, 13, 3.5)                                        # up onto the house south of it
-    box(-18.5, -15.5, -11, -8, -0.5, 0, "brick")
-    pickup(-26, 0, -9, "ammo")
-    spawn(-27, 0, -12.5, -90)
-
-    # ---------------------------------------------------------------- north house (catwalk end)
-    house(-6, 10, -15, -9, 3.5, wall="adobe")
-    arch_x(0, 3, -15, 2.5)                                               # north door
-    arch_x(-5, -2, -10, 2.5)                                             # south door (plaza)
-    arch_z(-6, -13, -11, 2.5)                                            # west door
-    arch_z(9, -13, -11, 2.5)                                             # east door
-    air(-1, 1, -10, -9, 3.5, 4.5)                                        # parapet gap for the catwalk
-    air(9, 10, -11, -9, 3.5, 4.5)                                        # parapet gap for the bridge
-    air(4, 6, -10, -9, 1.0, 2.5)                                         # window
-    pickup(5, 0, -12, "health")
-    ramp(1, 8, -9, -7, 0, 3.5, "w", "sandstone", fill_below_to=0)        # ramp up to the catwalk
-
-    # ---------------------------------------------------------------- watchtower (three levels)
-    house(17, 27, -14, -5, 6.5, wall="adobe", floors=(3.5,))
-    ramp(18, 25, -13, -11, 0, 3.5, "e", "wood", fill_below_to=0)
-    ramp(20, 26, -8, -6, 3.5, 3.0, "w", "wood", fill_below_to=3.5)
-    arch_z(17, -10, -7, 2.5)                                             # ground doors
-    arch_x(21, 24, -6, 2.5)
-    air(17, 18, -11, -9, 3.5, 6.0)                                       # upper door to the bridge
-    box(10, 17, -11, -9, 3.0, 3.5, "wood")                               # plank bridge
-    box(12, 13, -11, -9, 0, 3.0, "wood")                                 # bridge post
-    for (wx0, wx1, wz) in [(20, 22, -14), (23, 25, -6)]:
-        air(wx0, wx1, wz, wz + 1, 4.5, 6.0)
-    air(26, 27, -12, -10, 4.5, 6.0)
-    pickup(22, 6.5, -10, "ammo")
-    spawn(25, 0, -7.5, 90)
-
-    # ---------------------------------------------------------------- house west of the plaza (pad roof)
-    house(-26, -13, -7, 2, 4.0, wall="adobe")
-    arch_x(-21, -18, -7, 2.5)
-    arch_z(-14, -4, -1, 2.5)
-    arch_z(-26, -4, -2, 2.5)
-    air(-24, -22, 1, 2, 1.0, 2.5)                                        # window south
-    pickup(-19.5, 4.0, -2.5, "health")
-    crate(-23, -1, 1, 1, 1.0, 4.0)                                       # rooftop crate
-
-    # ---------------------------------------------------------------- east lane / ne yard
-    crate(28, -15, 1, 2, 1.0); crate(13, -3, 2, 1, 1.5)
-    crate(10, 2, 2, 2, 2.0); crate(10, 4, 1, 1, 1.0)                     # cart in the east street
-    spawn(30.5, 0, -13, 90)
-
-    # ---------------------------------------------------------------- plaza (one pair of planters)
-    for (px, pz) in [(4, -6), (-6, -6)]:
+    # ---------------------------------------------------------------- yards and plaza details
+    crate(-19, -12, 2, 2, 1.0); crate(-19, -10, 1, 1, 1.5)
+    pad(-16, 0, -9, 0, 18, 5)                                          # up onto the tower roof
+    crate(11, -6, 1, 2, 1.0); crate(12, -6, 1, 1, 2.0)
+    for (px, pz) in [(4, -5), (-6, -5)]:
         box(px, px + 2, pz, pz + 2, 0, 1.0, "brick")
         box(px, px + 2, pz, pz + 2, 1.0, 2.0, "leaves")
-    box(-1, 1, -5, -4, 0, 3.0, "sandstone")                              # catwalk post
+    box(-1, 1, -5, -4, 0, 3.0, "sandstone")                            # catwalk post
     box(-1, 1, -5, -4, 0, 0.5, "brick")
+    crate(-5, 0, 1, 2, 1.0)                                            # low cover in the plaza
 
 ROT = False
 half()
@@ -340,18 +257,15 @@ half()
 ROT = False
 
 # =============================================================================== self-symmetric middle
-box(-9, 9, -9, 9, -0.5, 0, "sandstone")
+box(-8, 8, -7, 7, -0.5, 0, "sandstone")
 box(-3, 3, -3, 3, -0.5, 0, "brick")
-box(-1, 1, -9, 9, 3.0, 3.5, "wood")                                      # catwalk
+box(-1, 1, -9, 9, 3.0, 3.5, "wood")                                    # catwalk
 pickup(0, 3.5, 0, "weapon:rocket")
-# a few things that break the symmetry a little (decoration only)
-palm(-20, -12)
-palm(14, -5)
-palm(-12, 27)
-door_leaves_z(35, -28, -26)
-door_leaves_z(-36, 20, 22)
-crate(-5, 20, 1, 1, 1.0, 1.0)
-box(-34, -33, -10, -9, 0, 0.5, "wood")
+# a little asymmetric decoration
+palm(-9, -9.5)
+palm(8, 9)
+door_leaves_z(19, -6, -4)
+door_leaves_x(-3, -1, 19)
 
 # =============================================================================== write
 pal_lines = ["tile %s %s %s" % (k, v[0], v[1]) for k, v in sorted(palette.items())]

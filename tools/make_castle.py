@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Generates levels/castle.level: a medieval castle arena (docs/level_format.md, version 2).
+"""Generates levels/castle.level: a compact medieval castle arena (docs/level_format.md, version 2).
 
-Layout (mirror symmetric north/south, mostly east/west too):
-- keep in the middle (two floors, roof with battlements, ramps inside), a jump pad on each side to its roof
-- courtyard (cobble) with a well, carts, hay and crates for cover
-- great hall (east, slate gable roof) and barracks (west, two floors, wooden stairs and balcony)
-- curtain walls with a corridor inside (connects towers, gatehouses, hall and barracks) and a walkable
-  battlement on top, reached by ramps from the courtyard, the towers and the gatehouses
-- four corner towers (three levels: ground, battlement level, roof)
-- two gatehouses (north and south): gate passage with portcullis, guard rooms, upper room, roof
-- a sunken moat (dry, mud floor) all around, wooden bridges at the gates, ramps and jump pads
-- a grass field with trees and rocks outside, closed by a high outer wall
+40 x 40 m, the castle walls are the edge of the map (no moat, no fields, no path around the outside).
+Layout (mirror symmetric north/south):
+- keep in the middle: ground hall, first floor at 3 m (stairs inside), roof at 7 m (jump pads, hatch)
+- wooden bridges into the keep's first floor: from the north and south battlements and from the
+  barracks roof (west)
+- north and south courtyards with cover (well, cart, hay, crates, the bridge pillars)
+- great hall (east, slate gable roof) and barracks (west, flat roof at 3 m, stairs at both ends)
+- battlement walks at 3 m on the north and south walls (ramps from the courtyard, gatehouse arch)
+- four corner towers with stairs from the courtyard up to the battlements
 
-Grid: 1 m cells, 0.5 m layers. Courtyard and fields at y 0, moat floor at y -2.5.
+Grid: 1 m cells, 0.5 m layers. Courtyard floor at y 0, outer walls 10.5 m (11.5 with merlons).
 """
 import math, sys
 
-OX, OY, OZ = -44.0, -3.0, -44.0
-SX, SY, SZ = 88, 28, 88
+OX, OY, OZ = -20.0, -0.5, -20.0
+SX, SY, SZ = 40, 28, 40
 H = 0.5
 cells = bytearray(b"." * (SX * SY * SZ))
 palette = {}
@@ -112,178 +111,127 @@ def merlons(x0, x1, z0, z1, y, surface="stone"):
             if rim and (x + z) % 2 == 0:
                 box(x, x + 1, z, z + 1, y, y + 1, surface)
 
-# =============================================================================== ground
-box(-44, 44, -44, 44, -3, -0.5, "mud")              # earth
-box(-44, 44, -44, 44, -0.5, 0, "grass")             # fields
-box(-26, 26, -26, 26, -3, -0.5, "stone")            # castle platform
-box(-22, 22, -22, 22, -0.5, 0, "cobble")            # courtyard
-# moat: dry ditch 8 m wide, floor at -2.5
-for (x0, x1, z0, z1) in [(-34, 34, -34, -26), (-34, 34, 26, 34), (-34, -26, -26, 26), (26, 34, -26, 26)]:
-    air(x0, x1, z0, z1, -2.5, 0)
-# outer wall (closes the map)
-for (x0, x1, z0, z1) in [(-44, 44, -44, -43), (-44, 44, 43, 44), (-44, -43, -44, 44), (43, 44, -44, 44)]:
-    box(x0, x1, z0, z1, -3, 10, "stone")
-    box(x0, x1, z0, z1, 0, 2, "moss")
-# ramps out of the moat (to the fields), 8 of them
-for (sx, sz) in QUADS:
-    mramp(sx, sz, 12, 14, -39, -34, -2.5, 2.5, "n", "mud", fill_below_to=-3)
-    mramp(sx, sz, 34, 39, -14, -12, -2.5, 2.5, "e", "mud", fill_below_to=-3)
-# a few stones in the moat
-for (x, z) in [(30, -8), (-31, 9), (8, -31), (-9, 30), (31, 20), (-30, -20)]:
-    box(x, x + 1, z, z + 1, -2.5, -1.5, "moss")
+WALL_TOP = 10.5       # outer walls (out of rocket-jump reach from the battlements)
+TOWER_TOP = 12.5
+WALK = 3.0            # battlements, keep first floor, barracks roof
 
-# =============================================================================== curtain walls
-# north / south walls: band z [-26,-22), corridor z [-25,-23) inside, battlement walk on top at 6
+# =============================================================================== ground + outer walls
+box(-20, 20, -20, 20, -0.5, 0, "cobble")
 for sz in HALVES:
-    mbox(1, sz, -19, 19, -26, -22, -2.5, 6, "stone")
-    mbox(1, sz, -19, 19, -26, -22, 5.5, 6, "cobble")    # walkway
-    mair(1, sz, -19, 19, -25, -23, 0, 3)                # corridor
-    mbox(1, sz, -19, 19, -25, -23, -0.5, 0, "wood")
-    for x in range(-19, 19):                            # merlons on the outer edge
-        if x % 2 == 0:
-            mbox(1, sz, x, x + 1, -26, -25, 6, 7, "stone")
-    for sx in HALVES:
-        mair(sx, sz, 10, 12, -26, -25, 0.5, 2.5)          # windows to the moat
-# east / west walls: band x [22,26), corridor x [23,25)
+    mbox(1, sz, -13, 13, -20, -19, 0, WALL_TOP, "stone")        # north / south outer wall
+    mbox(1, sz, -13, 13, -20, -19, 0, 1.5, "moss")
 for sx in HALVES:
-    mbox(sx, 1, 22, 26, -19, 19, -2.5, 6, "stone")
-    mbox(sx, 1, 22, 26, -19, 19, 5.5, 6, "cobble")
-    mair(sx, 1, 23, 25, -19, 19, 0, 3)
-    mbox(sx, 1, 23, 25, -19, 19, -0.5, 0, "wood")
-    for z in range(-19, 19):
-        if z % 2 == 0:
-            mbox(sx, 1, 25, 26, z, z + 1, 6, 7, "stone")
-    for sz in HALVES:
-        mair(sx, sz, 25, 26, -7, -5, 0.5, 2.5)            # windows to the moat
-        mair(sx, sz, 22, 23, -14, -12, 0, 3)              # doors from the courtyard
-# ramps from the courtyard up to the walls (north and south walls, both sides of the gate)
+    mbox(sx, 1, 19, 20, -13, 13, 0, WALL_TOP, "stone")         # east / west outer wall
+    mbox(sx, 1, 19, 20, -13, 13, 0, 1.5, "moss")
+for x in range(-13, 13):                                     # merlons on the outer walls
+    if x % 2 == 0:
+        for sz in HALVES:
+            mbox(1, sz, x, x + 1, -20, -19, WALL_TOP, WALL_TOP + 1, "stone")
+for z in range(-13, 13):
+    if z % 2 == 0:
+        for sx in HALVES:
+            mbox(sx, 1, 19, 20, z, z + 1, WALL_TOP, WALL_TOP + 1, "stone")
+
+# =============================================================================== battlement walks
+for sz in HALVES:
+    mbox(1, sz, -13, 13, -19, -17, 0, WALK, "stone")
+    mbox(1, sz, -13, 13, -19, -17, WALK - 0.5, WALK, "cobble")
+    for x in (-11, -8, 7, 10):                                # slits in the wall above the walk
+        mbox(1, sz, x, x + 1, -20, -19, 5.0, 6.5, "dark")
+    # gatehouse: tall block over the middle of the wall, the walk passes through an arch
+    mbox(1, sz, -3, 3, -20, -17, 0, TOWER_TOP, "stone")
+    merlons(-3, 3, *sorted((sz * -20, sz * -17)), TOWER_TOP)
+    mair(1, sz, -3, 3, -19, -17, WALK, WALK + 2.5)            # arch for the walk
+    mbox(1, sz, -3, 3, -19, -17, WALK - 0.5, WALK, "cobble")
+    mair(1, sz, -2, 2, -19, -17, 0, 2.5)                      # gate niche below
+    for x in range(-2, 2):                                    # closed portcullis (solid bars)
+        mbox(1, sz, x, x + 1, -20, -19, 0, 2.5, "metal" if x % 2 == 0 else "dark")
+    mbox(1, sz, -3, 3, -17, -16, 6.5, 7.5, "dark")            # lintel decoration
+    mbox(1, sz, -1, 1, -17, -16, 7.5, 9.5, "brick")           # banner
+# ramps from the courtyard to the walks, with a stepped parapet on the courtyard side
 for (sx, sz) in QUADS:
-    mramp(sx, sz, 6, 18, -22, -20, 0, 6, "e", "cobble", fill_below_to=0, fill_surface="stone")
-    for k in range(3, 12):                               # stepped parapet on the courtyard side
-        mbox(sx, sz, 6 + k, 7 + k, -20, -19, 0, 0.5 * (k + 1) + 1.0, "stone")
+    mramp(sx, sz, 4, 10, -17, -15, 0, WALK, "e", "cobble", fill_below_to=0, fill_surface="stone")
+    for k in range(2, 6):
+        mbox(sx, sz, 4 + k, 5 + k, -15, -14, 0, 0.5 * (k + 1) + 1.0, "stone")
 
 # =============================================================================== corner towers
 for (sx, sz) in QUADS:
-    mbox(sx, sz, 19, 29, -29, -19, -2.5, 9, "stone")
-    mair(sx, sz, 20, 28, -28, -20, 0, 8.5)
-    mbox(sx, sz, 20, 28, -28, -20, -0.5, 0, "wood")
-    mair(sx, sz, 20, 22, -20, -19, 0, 3)                 # door to the courtyard
-    mair(sx, sz, 19, 20, -25, -23, 0, 3)                 # north/south wall corridor
-    mair(sx, sz, 23, 25, -20, -19, 0, 3)                 # east/west wall corridor
-    mair(sx, sz, 19, 20, -25, -23, 6, 8.5)               # battlement doors
-    mair(sx, sz, 23, 25, -20, -19, 6, 8.5)
-    # stairs: ground -> 3 (along the outer side), landing, 3 -> 6, middle floor, 6 -> roof
-    mramp(sx, sz, 26, 28, -26, -20, 0, 3, "n", "wood", fill_below_to=0, fill_surface="stone")
-    mbox(sx, sz, 26, 28, -28, -26, 0, 3, "stone")
-    mbox(sx, sz, 26, 28, -28, -26, 2.5, 3, "wood")
-    mramp(sx, sz, 20, 26, -28, -26, 3, 3, "w", "wood", fill_below_to=0, fill_surface="stone")
-    mbox(sx, sz, 20, 26, -26, -20, 5.5, 6, "wood")
-    mbox(sx, sz, 20, 26, -26, -25, 0, 5.5, "stone")      # wall between the stairs and the ground room
-    mbox(sx, sz, 25, 26, -25, -20, 6, 7, "wood")         # rail along the stair shaft
-    mramp(sx, sz, 22, 24, -26, -20, 6, 3, "n", "wood", fill_below_to=6, clear=6)
-    # arrow slits on the outer faces
-    mair(sx, sz, 23, 25, -29, -28, 6.5, 8)
-    mair(sx, sz, 28, 29, -25, -23, 6.5, 8)
-    mair(sx, sz, 23, 24, -29, -28, 1, 2.5)
-    # roof battlements
-    X0, X1 = _mx(sx, 19, 29); Z0, Z1 = _mx(sz, -29, -19)
-    merlons(X0, X1, Z0, Z1, 9)
-
-# =============================================================================== gatehouses (north, south)
-for sz in HALVES:
-    mbox(1, sz, -6, 6, -30, -20, -2.5, 9, "stone")
-    mair(1, sz, -2, 2, -30, -20, 0, 4)                   # gate passage
-    mbox(1, sz, -2, 2, -30, -20, -0.5, 0, "cobble")
-    for sx in HALVES:
-        mair(sx, sz, 3, 5, -29, -21, 0, 3.5)             # guard room
-        mbox(sx, sz, 3, 5, -29, -21, -0.5, 0, "wood")
-        mair(sx, sz, 5, 6, -25, -23, 0, 3)               # -> wall corridor
-        mair(sx, sz, 2, 3, -25, -23, 0, 3)               # -> gate passage
-        mair(sx, sz, 3, 5, -21, -20, 0, 3)               # -> courtyard
-        mair(sx, sz, 5, 6, -25, -23, 6, 8.5)             # upper room -> battlements
-    mair(1, sz, -5, 5, -29, -21, 6, 8.5)                 # upper room
-    mbox(1, sz, -5, 5, -29, -21, 5.5, 6, "wood")
-    mair(1, sz, -2, 2, -30, -29, 6.5, 8)                 # window over the bridge
-    mair(1, sz, -2, 2, -21, -20, 6.5, 8.5)               # window over the courtyard (jump down)
-    mramp(1, sz, -3, 3, -29, -27, 6, 3, "e", "wood", fill_below_to=6, clear=6)   # stairs to the roof
-    merlons(-6, 6, *sorted((sz * -30, sz * -20)), 9)
-    # portcullis (raised): iron bar and teeth at the outer end of the passage
-    mbox(1, sz, -2, 2, -30, -29, 3.5, 4, "dark")
-    for x in (-2, 1):
-        mbox(1, sz, x, x + 1, -30, -29, 3, 3.5, "metal")
-    mbox(1, sz, -2, 2, -29, -28, 3.5, 4, "dark")         # second bar
-    # wooden bridge over the moat
-    mbox(1, sz, -2, 2, -34, -30, -0.5, 0, "wood")
-    for x in (-3, 2):
-        mbox(1, sz, x, x + 1, -34, -30, -0.5, 0.5, "wood")
-        mbox(1, sz, x, x + 1, -34, -33, 0.5, 1.5, "wood")
-        mbox(1, sz, x, x + 1, -31, -30, 0.5, 1.5, "wood")
-    mbox(1, sz, -2, 2, -43, -34, -0.5, 0, "mud")         # road through the field
+    mbox(sx, sz, 13, 20, -20, -13, 0, TOWER_TOP, "stone")
+    X0, X1 = _mx(sx, 13, 20); Z0, Z1 = _mx(sz, -20, -13)
+    merlons(X0, X1, Z0, Z1, TOWER_TOP)
+    mair(sx, sz, 14, 19, -19, -14, 0, 5.5)
+    mbox(sx, sz, 14, 19, -19, -14, -0.5, 0, "wood")
+    mair(sx, sz, 14, 16, -14, -13, 0, 2.5)                     # door to the courtyard (south face)
+    mair(sx, sz, 13, 14, -16, -14, 0, 2.5)                     # door to the courtyard (west face)
+    mair(sx, sz, 13, 14, -19, -17, WALK, WALK + 2.5)           # door to the battlements
+    mramp(sx, sz, 17, 19, -17, -14, 0, 1.5, "n", "wood", fill_below_to=0, fill_surface="stone")
+    mbox(sx, sz, 17, 19, -19, -17, 0, 1.5, "stone")            # landing
+    mbox(sx, sz, 17, 19, -19, -17, 1, 1.5, "wood")
+    mramp(sx, sz, 14, 17, -19, -17, 1.5, 1.5, "w", "wood", fill_below_to=0, fill_surface="stone")
+    mbox(sx, sz, 14, 17, -17, -14, WALK - 0.5, WALK, "wood")   # upper landing
+    mbox(sx, sz, 15, 16, -14, -13, 7, 8.5, "dark")             # slits
+    mbox(sx, sz, 13, 14, -17, -16, 7, 8.5, "dark")
 
 # =============================================================================== keep
-box(-6, 6, -6, 6, 0, 8, "stone")
-air(-5, 5, -5, 5, 0, 7.5)
-box(-5, 5, -5, 5, -0.5, 0, "wood")
-box(-5, 5, -5, 5, 3.5, 4, "wood")                    # first floor
-box(-6, 6, -6, 6, 7.5, 8, "stone")                   # roof
-merlons(-6, 6, -6, 6, 8)
+box(-5, 5, -5, 5, 0, 7, "stone")
+air(-4, 4, -4, 4, 0, 6.5)
+box(-4, 4, -4, 4, -0.5, 0, "wood")
+box(-4, 4, -4, 4, WALK - 0.5, WALK, "wood")             # first floor
+merlons(-5, 5, -5, 5, 7)
+# stairs (point symmetric): north-west one rises north, south-east one rises south
+ramp(-4, -2, -4, 2, 0, WALK, "n", "wood", fill_below_to=0, fill_surface="stone")
+ramp(2, 4, -2, 4, 0, WALK, "s", "wood", fill_below_to=0, fill_surface="stone")
+air(-1, 1, -1, 1, 6.5, 7)                               # roof hatch
 for sz in HALVES:
-    mramp(1, sz, -5, 3, -5, -3, 0, 4, "e", "wood", fill_below_to=0, fill_surface="stone")
-    mair(1, sz, 3, 5, -6, -5, 0, 3)                      # north / south door (beside the stairs)
-    # wall between the lower stairs and the hall, rising as a parapet beside the upper stairs
-    for x in range(-5, 3):
-        top = 4 + 0.5 * (3 - x) + 1.0
-        mbox(1, sz, x, x + 1, -3, -2, 0 if x >= -3 else 3.0, top, "stone")
-ramp(-5, 3, -2, 2, 4, 4, "w", "wood", fill_below_to=4, clear=6)   # wide stairs to the roof
-for sx in HALVES:
-    mair(sx, 1, 5, 6, -1, 1, 0, 3)                       # east / west door
-    mair(sx, 1, 5, 6, -1, 1, 4.5, 6.5)                   # first floor windows (jump out)
-    mair(sx, 1, 5, 6, -4, -3, 1, 2.5)                    # slits
-    mair(sx, 1, 5, 6, 3, 4, 1, 2.5)
-# banners (decoration) on the keep's north and south faces
+    mair(1, sz, -1, 1, -5, -4, 0, 2.5)                      # ground doors north / south
+    mair(1, sz, -1, 1, -5, -4, WALK, WALK + 2.5)            # first floor doors (bridges)
+    mbox(1, sz, -4, -3, -6, -5, 3.5, 6, "brick")            # banners
+    mbox(1, sz, 3, 4, -6, -5, 3.5, 6, "brick")
+air(-5, -4, 2, 4, 0, 2.5)                               # west ground door
+air(-5, -4, 2, 4, WALK, WALK + 2.5)                     # west first floor door (barracks bridge)
+air(4, 5, -4, -2, 0, 2.5)                               # east ground door
+air(4, 5, -4, -2, WALK + 0.5, WALK + 2.5)               # east window (jump out)
+air(4, 5, 2, 3, 1, 2.5); air(-5, -4, -3, -2, 1, 2.5)    # slits
+
+# bridges into the keep's first floor
 for sz in HALVES:
-    mbox(1, sz, -3, -2, -7, -6, 4.5, 7, "brick")
-    mbox(1, sz, 0, 1, -7, -6, 4.5, 7, "brick")
+    mbox(1, sz, -1, 1, -17, -5, WALK - 0.5, WALK, "wood")
+    for x in (-2, 1):
+        mbox(1, sz, x, x + 1, -16, -6, WALK - 0.5, WALK + 0.5, "wood")    # low side rails
+    mbox(1, sz, -1, 1, -12, -10, 0, WALK - 0.5, "stone")    # pillar
+box(-9, -5, 2, 4, WALK - 0.5, WALK, "wood")             # barracks roof -> keep
 
 # =============================================================================== great hall (east)
-box(12, 22, -9, 9, 0, 6, "stone")
-air(13, 21, -8, 8, 0, 5.5)
-box(13, 21, -8, 8, -0.5, 0, "wood")
-for k in range(5):                                   # gable roof, ridge along z at x 17
-    ramp(12 + k, 13 + k, -10, 10, 6 + k * 0.5, 0.5, "e", "slate", fill_below_to=5.5, clear=0)
-    ramp(21 - k, 22 - k, -10, 10, 6 + k * 0.5, 0.5, "w", "slate", fill_below_to=5.5, clear=0)
-box(12, 22, -10, -9, 5.5, 6, "slate"); box(12, 22, 9, 10, 5.5, 6, "slate")
-box(13, 21, -8, 8, 5.5, 6, "wood")                   # ceiling
-air(12, 13, -1, 1, 0, 3)                             # west door
+box(9, 19, -6, 6, 0, 4.5, "stone")
+air(10, 18, -5, 5, 0, 4)
+box(10, 18, -5, 5, -0.5, 0, "wood")
+box(10, 18, -5, 5, 4, 4.5, "wood")                      # ceiling
+for k in range(5):                                      # gable roof, ridge along z at x 14
+    ramp(9 + k, 10 + k, -7, 7, 4.5 + k * 0.5, 0.5, "e", "slate", fill_below_to=4.5, clear=0)
+    ramp(18 - k, 19 - k, -7, 7, 4.5 + k * 0.5, 0.5, "w", "slate", fill_below_to=4.5, clear=0)
+box(9, 19, -7, -6, 4, 4.5, "slate"); box(9, 19, 6, 7, 4, 4.5, "slate")
+air(9, 10, -1, 1, 0, 2.5)                               # west door
 for sz in HALVES:
-    mair(1, sz, 16, 18, -9, -8, 0, 3)                    # end doors
-    mair(1, sz, 12, 13, -6, -4, 1, 3)                    # windows (jump through)
-    mbox(1, sz, 15, 16, -7, -2, 0, 1, "wood")            # long tables
-    mbox(1, sz, 18, 19, -7, -2, 0, 1, "wood")
-box(20, 21, -6, -3, 0, 3.5, "brick")                 # hearth
-box(20, 21, -5, -4, 0, 1.5, "dark")
-box(20, 21, 3, 6, 0, 2, "wood")                      # cupboard
+    mair(1, sz, 13, 15, -6, -5, 0, 2.5)                     # end doors
+    mair(1, sz, 9, 10, -4, -2, 1, 3)                        # windows (jump through)
+    mbox(1, sz, 11, 12, -4, -1, 0, 1, "wood")               # tables
+    mbox(1, sz, 16, 17, -4, -1, 0, 1, "wood")
+box(17, 18, -1, 1, 0, 3, "brick")                       # hearth
+box(17, 18, -1, 0, 0, 1.5, "dark")
 
 # =============================================================================== barracks (west)
-box(-22, -12, -9, 9, 0, 6, "stone")
-air(-21, -13, -8, 8, 0, 5.5)
-box(-21, -13, -8, 8, -0.5, 0, "wood")
-box(-21, -13, -8, 8, 2.5, 3, "wood")                 # upper floor
+box(-19, -9, -6, 6, 0, WALK, "stone")
+air(-18, -10, -5, 5, 0, WALK - 0.5)
+box(-18, -10, -5, 5, -0.5, 0, "wood")
+box(-19, -9, -6, 6, WALK - 0.5, WALK, "wood")           # flat roof deck
 for sz in HALVES:
-    mramp(-1, sz, 19, 21, -6, 0, 3, 3, "n", "wood", fill_below_to=3)    # up to the roof
-    mair(-1, sz, 16, 18, -9, -8, 0, 2.5)                 # end doors
-    mair(-1, sz, 12, 13, -6, -4, 3.5, 5.5)               # upper windows
-    mbox(-1, sz, 20, 21, -7, -2, 0, 0.5, "wood")         # bunks
-    mbox(-1, sz, 14, 15, -7, -5, 0, 1, "wood")
-    mramp(-1, sz, 10, 12, -8, -2, 0, 3, "s", "wood", fill_below_to=0)   # outside stairs to the balcony
-air(-13, -12, -1, 1, 3, 5.5)                         # upper door to the balcony
-box(-12, -10, -2, 2, 2.5, 3, "wood")                 # balcony
-for z in (-2, 1):
-    box(-11, -10, z, z + 1, 0, 2.5, "wood")
-air(21, 23, -1, 1, 0, 3)                             # hall <-> east wall corridor
-air(-23, -21, -1, 1, 0, 2.5)                         # barracks <-> west wall corridor
-for (x, z) in [(-16, -1), (-15, 0), (-17, 6)]:       # crates on the roof
-    box(x, x + 1, z, z + 1, 6, 7, "wood")
+    mramp(-1, sz, 11, 13, -12, -6, 0, WALK, "s", "wood", fill_below_to=0)   # stairs up to the roof
+    mair(-1, sz, 9, 10, -4, -2, 0, 2.5)                     # doors (east face)
+    mbox(-1, sz, 17, 18, -4, -1, 0, 0.5, "wood")            # bunks
+    mbox(-1, sz, 14, 16, -5, -4, 0, 1, "wood")
+    mbox(-1, sz, 18, 19, -6, -2, WALK, WALK + 0.5, "stone") # low parapet on the roof (west edge)
+for (x, z) in [(-17, -1), (-16, 0), (-13, 4)]:          # crates on the roof
+    box(x, x + 1, z, z + 1, WALK, WALK + 1, "wood")
 
 # =============================================================================== courtyard cover
 def well(x, z):
@@ -292,110 +240,50 @@ def well(x, z):
     for (px, pz) in [(x - 1, z - 1), (x + 1, z + 1)]:
         box(px, px + 1, pz, pz + 1, 1, 2.5, "wood")
     box(x - 1, x + 2, z - 1, z + 2, 2.5, 3, "slate")
-def cart(x, z, along_x=True):
-    if along_x:
-        box(x, x + 3, z, z + 2, 0.5, 1.5, "wood")
-        box(x, x + 1, z - 0.01, z + 2, 0, 0.5, "dark")
-    else:
-        box(x, x + 2, z, z + 3, 0.5, 1.5, "wood")
-        box(x, x + 2, z, z + 1, 0, 0.5, "dark")
-def hay(x, z, w=2, d=2, h=1):
-    box(x, x + w, z, z + d, 0, h, "sand")
-def crates(x, z):
-    box(x, x + 2, z, z + 1, 0, 1, "wood")
-    box(x, x + 1, z, z + 1, 1, 2, "wood")
+well(-7, -10)
+box(6, 9, -12, -10, 0.5, 1.5, "wood"); box(6, 7, -12, -10, 0, 0.5, "dark"); box(8, 9, -12, -10, 0, 0.5, "dark")  # cart
+box(6, 9, 10, 12, 0, 1.5, "sand")                       # hay (south)
+box(-8, -6, 9, 11, 0, 1, "wood"); box(-8, -7, 9, 10, 1, 2, "wood")   # crates (south)
+box(-5, -3, 10, 11, 0, 1.5, "stone")                    # trough (south)
 
-# north courtyard
-well(-12, -14)
-cart(10, -15)
-hay(-19, -18, 2, 2, 1); hay(-18, -17, 1, 1, 2)
-crates(15, -12)
-crates(-6, -16)
-box(5, 7, -12, -11, 0, 1.5, "stone")                 # trough
-# south courtyard (same cover, different things)
-hay(11, 13, 3, 2, 1.5)
-cart(-13, 14)
-hay(17, 16, 2, 2, 1); hay(18, 17, 1, 1, 2)
-crates(-17, 11)
-crates(4, 15)
-box(-7, -5, 11, 12, 0, 1.5, "stone")
-# east / west lanes
+# jump pads to the keep roof
 for sz in HALVES:
-    mbox(1, sz, 8, 10, -9, -8, 0, 1.5, "wood")
-    mbox(-1, sz, 7, 8, -9, -8, 0, 1, "wood")
-
-# jump pads to the keep roof (north and south of the keep)
-for sz in HALVES:
-    pad(0, 0, sz * -11, 0, 22, sz * 6)
-# jump pads from the moat up to the battlements (east/west walls and north/south walls)
-for (sx, sz) in QUADS:
-    pad(sx * 29.5, -2.5, sz * -16, sx * -4.5, 23, 0)
-    pad(sx * 15, -2.5, sz * -29.5, 0, 23, sz * 4.5)
-
-# =============================================================================== fields outside
-def tree(x, z, h=3):
-    box(x, x + 1, z, z + 1, 0, h, "bark")
-    box(x - 1, x + 2, z - 1, z + 2, h - 0.5, h + 1.5, "leaves")
-    box(x, x + 1, z, z + 1, h + 1.5, h + 2, "leaves")
-def rock(x, z, w=2, d=2, h=1.5):
-    box(x, x + w, z, z + d, 0, h, "moss")
-    box(x, x + 1, z, z + 1, h, h + 0.5, "moss")
-# north field (rotated copy in the south)
-for (sx, sz) in [(1, 1), (-1, -1)]:
-    for (x, z, h) in [(-30, -39, 3), (-18, -40, 4), (9, -38, 3), (24, -40, 3.5), (38, -38, 3),
-                      (38, -20, 3), (39, 4, 4), (37, 26, 3.5)]:
-        tree(sx * x - (1 if sx < 0 else 0), sz * z - (1 if sz < 0 else 0), h)
-    for (x, z, w, d) in [(-10, -40, 3, 2), (16, -37, 2, 2), (31, -40, 2, 3), (37, -6, 2, 3), (40, 15, 2, 2)]:
-        X0, X1 = _mx(sx, x, x + w); Z0, Z1 = _mx(sz, z, z + d)
-        rock(X0, Z0, w, d)
-    # low ruined wall pieces
-    mbox(sx, sz, -24, -20, -37, -36, 0, 2, "moss")
-    mbox(sx, sz, -24, -23, -37, -34.5, 0, 1.5, "stone")
-    mbox(sx, sz, 36, 37, 30, 36, 0, 2, "stone")
-    mbox(sx, sz, 36, 38, 35, 36, 0, 1, "moss")
-# a woodpile and a haystack (asymmetric decoration)
-box(-38, -35, 16, 18, 0, 1, "bark"); box(-37, -35, 16, 18, 1, 1.5, "bark")
-hay(36, -30, 2, 2, 1.5)
+    pad(-3, 0, sz * -8, 0, 21, sz * 5)
 
 # =============================================================================== objects
-# spawns (12)
 for (sx, sz) in QUADS:
-    spawn(sx * 23.5, sz * -22.5)                        # tower ground floors
-spawn(-26, -38, 160); spawn(26, 38, -20)              # fields
-spawn(39, -24, 135); spawn(-39, 24, -45)
-spawn(17, -5, 70); spawn(-17, 5, -110)                # hall, barracks
-spawn(-15, -13); spawn(15, 13)                        # courtyard
+    spawn(sx * 15, sz * -15.5)                         # tower ground rooms
+spawn(13, -3, 70); spawn(-14, 3, -110)               # hall, barracks
+spawn(-10, -12); spawn(11, 12)                          # courtyards
 
-pickup(4, 8, 0, "weapon:rocket")                     # keep roof
-pickup(30, -2.5, 0, "weapon:rocket")                 # moat east / west
-pickup(-30, -2.5, 0, "weapon:rocket")
-pickup(17, 0, 0, "weapon:saw")                       # great hall
-pickup(-17, 0, 0, "weapon:saw")                      # barracks
-for (sx, sz) in QUADS:
-    pickup(sx * 24.5, 6, sz * -23, "grenade")           # tower middle floors
-pickup(0, 6, -24, "health"); pickup(0, 6, 24, "health")   # gatehouse upper rooms
-pickup(4, 4, 0, "health")                            # keep first floor
-pickup(-17, 3, -2, "health")                         # barracks upper floor
-pickup(14, 0, -39, "health"); pickup(-14, 0, 39, "health")
-pickup(24, 0, -8, "ammo"); pickup(-24, 0, 8, "ammo")      # wall corridors
-pickup(-4, 0, -27, "ammo"); pickup(4, 0, 27, "ammo")      # guard rooms
+pickup(2, 7, 2, "weapon:rocket")                     # keep roof
+pickup(14, 0, 0, "weapon:saw")                       # great hall
+pickup(-14, 0, 0, "weapon:saw")                      # barracks
+pickup(-15, WALK, -15.5, "grenade")                  # NW tower upper landing
+pickup(15, WALK, 15.5, "grenade")                    # SE tower upper landing
+pickup(-14, WALK, -2, "grenade")                     # barracks roof
+pickup(-8, WALK, -18, "health"); pickup(8, WALK, 18, "health")   # battlements
+pickup(0, 0, -18, "health"); pickup(0, 0, 18, "health")   # gate niches
+pickup(9, 0, -8, "ammo"); pickup(-9, 0, 8, "ammo")
 
-# waypoints for the bots on high places
 for sz in HALVES:
-    waypoint(0, 9, sz * -25)                            # gatehouse roofs
-    waypoint(17, 8.5, sz * -4)                          # hall roof ridge
-    waypoint(-17, 6, sz * -4)                           # barracks roof
-for (sx, sz) in QUADS:
-    waypoint(sx * 24, 9, sz * -24)                      # tower roofs
-    waypoint(sx * 12, 6, sz * -24)                      # wall walks
-    waypoint(sx * 24, 6, sz * -10)
+    waypoint(0, WALK, sz * -11)                        # bridges
+    waypoint(14, 7, sz * -3)                           # hall roof ridge
+waypoint(0, 7, -3); waypoint(0, 7, 3)                # keep roof
+waypoint(-14, WALK, 0)
 
-for sx in HALVES:                                    # wall corridors
-    for z in (-16, -4, 4, 16):
-        waypoint(sx * 24, 0, z)
-    for sz in HALVES:
-        waypoint(sx * 12, 0, sz * -24)
-obj('sign 0 10.4 -25 0 "Castle"')
+# =============================================================================== checks
+# nothing may stick out above the walls, and no stray cells above the intended heights
+for y in range(cl(TOWER_TOP + 1), SY):
+    start = y * SZ * SX
+    assert cells[start:start + SZ * SX].count(b".") == SZ * SX, "cells above the towers at layer %d" % y
+for z in range(SZ):
+    for x in range(SX):
+        wx, wz = x + OX, z + OZ
+        inner = -13 <= wx < 13 and -13 <= wz < 13
+        if inner:
+            top = max((y for y in range(SY) if cells[(y * SZ + z) * SX + x] != ord(".")), default=0)
+            assert top < cl(8.5), "tall column in the courtyard at %g %g (y %g)" % (wx, wz, top * H + OY)
 
 # =============================================================================== write
 pal_lines = ["tile %s %s %s" % (k, v[0], v[1]) for k, v in sorted(palette.items())]

@@ -55,8 +55,8 @@ func build(d: LevelData) -> void:
 
 
 func clear() -> void:
-	for k in _chunks:
-		_free_chunk(k)
+	for k in _chunks.keys():   # a copy: _free_chunk erases from _chunks (erasing while iterating skipped chunks,
+		_free_chunk(k)         # so after switching levels pieces of the old one stayed: walls, floors, collision)
 	_chunks.clear()
 	if _objects_root:
 		_objects_root.queue_free()

@@ -248,6 +248,10 @@ func _check(s: BakeSlot, delta: float) -> void:
 	if flat < 0.8 and absf(p.y - to.y) < 0.5 and f.is_on_floor():
 		_record(s, true)
 		return
+	# onto a jump pad: it launches us the moment we touch it, so reaching it is arriving
+	if _is_pad[s.to] and flat < 1.4 and absf(p.y - to.y) < 1.5:
+		_record(s, true)
+		return
 	if flat < s.best - 0.1:
 		s.best = flat
 		s.best_t = s.t
