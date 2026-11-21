@@ -6,6 +6,9 @@ var _panel: PanelContainer
 var _title: Label
 
 
+var _switch: CheckBox
+
+
 func _ready() -> void:
 	layer = 40
 	visible = false
@@ -38,6 +41,21 @@ func _ready() -> void:
 		Sfx.play("pickup"))
 	vrow.add_child(vol)
 	box.add_child(vrow)
+	# switch to picked-up weapons (off: you keep what you hold and switch with 1-3 / the wheel)
+	var cfg := ConfigFile.new()
+	cfg.load(Sfx.SETTINGS)
+	Tuning.set_value("game.pickup_switch", bool(cfg.get_value("gameplay", "pickup_switch", false)))
+	var sw := CheckBox.new()
+	_switch = sw
+	sw.text = "Switch to picked-up weapons"
+	sw.button_pressed = Tuning.b("game.pickup_switch")
+	sw.toggled.connect(func(on: bool) -> void:
+		Tuning.set_value("game.pickup_switch", on)
+		var c := ConfigFile.new()
+		c.load(Sfx.SETTINGS)
+		c.set_value("gameplay", "pickup_switch", on)
+		c.save(Sfx.SETTINGS))
+	box.add_child(sw)
 	if Game.studio_allowed():
 		_button(box, "Feel Studio (F1)", func() -> void:
 			visible = false
@@ -55,6 +73,8 @@ func _button(box: Control, text: String, cb: Callable) -> void:
 
 
 func open() -> void:
+	if _switch:
+		_switch.set_pressed_no_signal(Tuning.b("game.pickup_switch"))   # may have changed in the Feel Studio
 	_title.text = "Menu" if Game.instance.net == null else "Menu (the match goes on)"
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

@@ -728,7 +728,8 @@ func ammo_of(id: String) -> Dictionary:
 func give_weapon(id: String) -> bool:
 	if not inventory.has(id):
 		inventory[id] = {"mag": Tuning.i(id + ".mag"), "reserve": maxi(0, Tuning.i(id + ".reserve"))}
-		if Weapons.slot_of(id) > Weapons.slot_of(weapon):
+		# no automatic switch unless the player wants it (Esc menu); bots choose their weapon themselves
+		if Tuning.b("game.pickup_switch") and Weapons.slot_of(id) > Weapons.slot_of(weapon):
 			select_weapon(id)
 		return true
 	return give_ammo(id, Tuning.i(id + ".mag"))
