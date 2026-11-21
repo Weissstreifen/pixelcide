@@ -77,7 +77,6 @@ def ramp(x0, x1, z0, z1, y_low, rise, direction, surface, fill_below_to=None, cl
                         put(x, y, z, solid)
 
 def obj(line): objects.append(line)
-def sign(x, y, z, text, yaw=0): obj('sign %g %g %g %g "%s"' % (x, y, z, yaw, text))
 def spawn(x, y, z, yaw): obj("spawn %g %g %g %g" % (x, y, z, yaw))
 def pickup(x, y, z, kind): obj("pickup %g %g %g %s" % (x, y, z, kind))
 def pad(x, y, z, vx, vy, vz): obj("pad %g %g %g %g %g %g 2 2" % (x, y, z, vx, vy, vz))
@@ -180,8 +179,6 @@ rramp(1, 8, -10, -8, 0, 3.5, "w", "wood", fill_below_to=0)
 rramp(-6, 1, -8, -6, 3.5, 3.5, "w", "wood", fill_below_to=3.5)
 box(-4, -2, 3, 4, 0, 1.5, "dark")                    # piano (asymmetric decoration)
 box(3, 4, -2, -1, 0, 1, "wood")                      # table
-sign(0, 9.5, -6.6, "SALOON", 0)
-sign(0, 9.5, 6.6, "SALOON", 180)
 
 # =================================================================== west side (rotation = east side)
 # bank: two floors, stairs inside along the back wall, bridge to the saloon balcony
@@ -193,8 +190,6 @@ rair(-13, -12, -17, -15, 1, 3)                       # window
 rair(-13, -12, -17, -15, 4, 6)                       # upper window (jump out onto the awning)
 rair(-13, -12, -7, -5, 3.5, 6)                       # upper door to the bridge
 rbox(-12, -8, -7, -5, 3, 3.5, "wood")                # bridge
-sign(-12.4, 8, -12, "BANK", -90)
-sign(12.4, 8, 12, "BANK", 90)
 # stairs between bank and sheriff office, up to its roof
 rramp(-18, -12, -4, -2, 0, 3.0, "w", "wood", fill_below_to=0)
 # sheriff office: one floor, roof 3.5
@@ -202,8 +197,6 @@ rshell(-18, -12, -2, 8, 3.5, "brick", "wood", wall_b="adobe")
 rair(-13, -12, 1, 3, 0, 2.5)                         # door
 rair(-13, -12, 5, 7, 0, 2.5)                         # second door
 rbox(-17, -16, 5, 7, 0, 1, "wood")                   # desk
-sign(-12.4, 4.5, 2, "SHERIFF", -90)
-sign(12.4, 4.5, -2, "SHERIFF", 90)
 # awning along both (top 3.5): links the sheriff roof, the bridge and (by a short jump) the balcony
 rbox(-12, -10, -8, 8, 3, 3.5, "shingle")
 rbox(-11, -10, 7, 8, 0, 3, "bark")

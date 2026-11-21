@@ -4496,26 +4496,16 @@ waypoint -24 0 -10
 waypoint -20 0 -24
 waypoint 16 0 -18
 dummy 0 0 40 0 normal
-sign 0 2.6 40 180 "5 m"
 dummy 0 0 45 0 normal
-sign 0 2.6 45 180 "10 m"
 dummy 0 0 55 0 normal
-sign 0 2.6 55 180 "20 m"
 dummy 0 0 75 0 normal
-sign 0 2.6 75 180 "40 m"
 dummy 0 0 105 0 normal
-sign 0 2.6 105 180 "70 m"
 dummy -5 0 45 90 normal
-sign -5 2.6 45 180 "edge-on"
 dummy 5 0 45 180 normal
-sign 5 2.6 45 180 "back"
 dummy -5 0 55 0 spin
-sign -5 2.6 55 180 "spinning"
 dummy 5 0 55 0 duck
-sign 5 2.6 55 180 "ducked"
 model lighthouse.bbmodel 40.5 2.0 59.5 -90 1
 pickup 35.5 2.0 63.5 health
-sign 7.6 3.4 59.5 -90 "lighthouse"
 teleporter -28.5 0 0.5 arena gallery -90
 teleporter 44.9 13.5 59.5 gallery arena 0
 pickup 0 0 -20 weapon:rocket

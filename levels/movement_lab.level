@@ -3939,7 +3939,6 @@ W...............................................................................
 W..............................................................................................W
 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW
 
-sign 0 5.2 0 0 "Movement Lab"
 spawn -5 0 -5 135
 spawn 5 0 -5 -135
 spawn -5 0 5 45
@@ -3953,65 +3952,26 @@ pickup -11 0 37 weapon:rocket
 pickup -3 0 7 grenade
 pickup 3 0 7 grenade
 teleporter 0 0 6.5 plaza tower_top 180
-sign -43.5 1.9 -40.5 0 "0.5 m"
-sign -38.5 2.4 -40.5 0 "1 m"
-sign -33.5 2.9 -40.5 0 "1.5 m"
-sign -28.5 3.4 -40.5 0 "2 m"
-sign -23.5 3.9 -40.5 0 "2.5 m"
-sign -18.5 4.4 -40.5 0 "3 m"
-sign -31 4.5 -40 0 "steps"
-sign -12 3 -38.5 0 "rocket jump"
 pickup -12 0 -37 weapon:rocket
 pickup -12 8 -45 health
-sign -43 1.8 -32 0 "2 m"
-sign -38.5 1.8 -32 0 "3 m"
-sign -33 1.8 -32 0 "4 m"
-sign -26.5 1.8 -32 0 "5 m"
-sign -19 1.8 -32 0 "6 m"
-sign -10.5 1.8 -32 0 "7 m"
-sign -30 2.5 -22.5 0 "gaps / stones (fall = tunnels)"
-sign -42.5 3.4 -15.5 0 "duck jump"
-sign -36.5 3.4 -15.5 0 "step + duck"
-sign -30.5 3.4 -15.5 0 "crawl / slide"
-sign -24.5 3.4 -15.5 0 "jump + duck"
 teleporter -11 8.5 -13 tower_top plaza -90
-sign -11 10.2 -13 0 "climb"
 model slit_wall.bbmodel -46 0 -7 0 1
-sign -44.5 3.9 -6.5 0 "0.3 m"
-sign -41.5 3.9 -6.5 0 "0.45 m"
-sign -38.5 3.9 -6.5 0 "0.6 m"
-sign -35.5 3.9 -6.5 0 "0.8 m"
-sign -40 4.8 -6.5 0 "turn sideways"
 model squeeze.bbmodel -32 0 -10 0 1
-sign -32.5 3.8 -10 -90 "squeeze"
 pickup -26 0.05 -4.25 weapon:rocket
-sign 25 8.2 -37.5 0 "bridge"
 pad 8 0 -21 6 16 0 2 2
-sign 8 2.5 -19 0 "pad to roof"
 spawn 16 0 -28 180
 spawn 32 0 -26 90
 pickup 16 3 -37 health
 pickup 32 9 -38 weapon:rocket
 pickup 18 4.5 -21 ammo
-sign -45.5 2 13.5 0 "0 m"
-sign -35.5 2 13.5 0 "10 m"
-sign -25.5 2 13.5 0 "20 m"
-sign -15.5 2 13.5 0 "30 m"
-sign -5.5 2 13.5 0 "40 m"
 spawn -44 0 10.5 -90
-sign -26 3.5 7.5 180 "bunny hop strip"
-sign -40.5 2 18.5 -90 "slide (crouch at speed)"
 pad -42 0 30 8 14 0 2 2
 pad -34 3 30 8 16 0 2 2
 teleporter -24.5 7.5 30 pads_top plaza 90
-sign -42 2.5 32.5 0 "pads"
 pickup -14 0 37 grenade
 pickup -11 0 37 grenade
 pickup -8 0 37 grenade
-sign -11 5.6 39.5 180 "grenade jump"
 spawn -20 0 40 -90
-sign 26 1.5 24 0 "crawl tunnel below"
-sign 25 1.8 12 0 "holes into the tunnels"
 spawn 14 0 20 180
 pickup 26 -3.5 42.5 health
 pickup 42.5 -3.5 26 ammo
