@@ -461,6 +461,11 @@ func _update_movement(delta: float) -> void:
 		landed.emit(_fall_speed)
 		if _fall_speed > 6.0:
 			Sfx.play_at("land", global_position, 0.1)
+		# landing ducked on flat ground costs speed at once: no endless move / duck / jump chains
+		if (cmd.crouch or ducked) and not on_slope:
+			var m := Tuning.f("duck.landing_speed_mult")
+			velocity.x *= m
+			velocity.z *= m
 		# landing on a slope with duck held: the fall turns into speed down the slope
 		if on_slope and cmd.crouch and Tuning.b("parkour.slide_enabled") and _fall_speed > 0.0:
 			var hv0 := Vector3(velocity.x, 0, velocity.z)

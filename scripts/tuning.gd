@@ -87,6 +87,7 @@ func _define_all() -> void:
 	# --- Crouch / duck
 	d("duck.ground_speed_mult", 0.35, 0.1, 1, 0.05, "Speed multiplier while crouched on ground")
 	d("duck.air_speed_mult", 0.6, 0.1, 1, 0.05, "Air strafe / air control speed while crouched in the air (duck jumps are for clearing edges, not for going fast)")
+	d("duck.landing_speed_mult", 0.6, 0, 1, 0.05, "Landing while ducked (flat ground) keeps this much of the speed. 1 = no loss")
 	d("duck.anim_speed", 18.0, 1, 60, 1, "How fast the leg flap animates (1/s)")
 	d("duck.air_tuck", true, 0, 0, 0, "Crouching in air tucks the feet up (duck jump). Off = shrinks from top like ground crouch")
 	d("duck.camera_lerp", 14.0, 1, 60, 1, "Camera height smoothing when crouching")
