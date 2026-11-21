@@ -363,6 +363,15 @@ func _draw_cross() -> void:
 			_cross.draw_line(c + d * gap, c + d * (gap + ln), Color.BLACK, 4.0)
 			_cross.draw_line(c + d * gap, c + d * (gap + ln), col, 2.0)
 		_cross.draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), col)
+	if player.is_reloading():
+		# reload bar under the crosshair: fills up while reloading (crossbow: after every shot)
+		var bw := 64.0
+		var bh := 6.0
+		var top := c + Vector2(-bw * 0.5, 26.0)
+		var prog := clampf(player.reload_progress(), 0.0, 1.0)
+		_cross.draw_rect(Rect2(top - Vector2(2, 2), Vector2(bw + 4, bh + 4)), Color(0, 0, 0, 0.75))
+		_cross.draw_rect(Rect2(top, Vector2(bw, bh)), Color(1, 1, 1, 0.18))
+		_cross.draw_rect(Rect2(top, Vector2(bw * prog, bh)), Color("ffa300"))
 	if player.cooking:
 		var t := clampf(player.cook_t / maxf(0.01, Tuning.f("grenade.fuse")), 0.0, 1.0)
 		_cross.draw_arc(c, 26.0, -PI * 0.5, -PI * 0.5 + TAU * t, 32, Color("ffa300"), 3.0)
