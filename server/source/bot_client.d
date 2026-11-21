@@ -526,12 +526,12 @@ void scenario(ushort port, string levelPath, string rulesPath, double loss) {
     auto mo = expectMsg(a, aMark, Msg.match, m => m[1] == 1, 5000, "MATCH over");
     auto overAt = a.log[mo].at;
     auto m1 = matchOf(a.log[mo].msg);
-    check(m1.winner == a.id && m1.seconds > 4.9 && m1.seconds <= 5, format("MATCH %s", m1));
+    check(m1.winner == a.id && m1.seconds > 15.9 && m1.seconds <= 16, format("MATCH %s", m1));   // winner screen + replays
     expectMsg(b, bMark, Msg.match, m => m[1] == 1, 5000, "MATCH over on B");
     ok("MATCH over, winner A, %.2f s", m1.seconds);
-    auto mp = expectMsg(a, mo, Msg.match, m => m[1] == 0, 8000, "MATCH playing");
+    auto mp = expectMsg(a, mo, Msg.match, m => m[1] == 0, 19000, "MATCH playing");
     auto restartAfter = a.log[mp].at - overAt;
-    check(restartAfter >= 4950, format("restart after %s ms", restartAfter));
+    check(restartAfter >= 15950, format("restart after %s ms", restartAfter));
     // restart sequence on A: SPAWN A, SPAWN B (any order), SCORES zero, ITEMS all available, MATCH playing
     auto seg = a.log[mo + 1 .. mp + 1].map!(x => x.msg).array;
     auto rs = seg.filter!(m => m[0] == Msg.scores).array;

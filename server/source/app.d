@@ -15,7 +15,7 @@ enum usage = "Usage: paper_server --level <file.level>[,<file.level>...] [--port
   --level <paths>      level file to play (required), e.g. ../levels/arena_01.level (a bare name like
                        castle means levels/castle.level); several separated by commas are a map rotation
   --round-time <s>     a round lasts this many seconds (0 = until the frag limit); then the player with the
-                       most frags wins, 10 s winner screen, next level
+                       most frags wins, 16 s winner screen with replays, next level
   --min-players <n>    while humans play, bots fill up to this many players (needs --bot-cmd)
   --bot-cmd <cmd>      command that starts one bot client; {name} and {port} are replaced, e.g.
                        \"godot --headless --path game -- --connect 127.0.0.1:{port} --net-bot --name {name}\"

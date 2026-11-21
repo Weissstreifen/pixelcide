@@ -507,14 +507,18 @@ func _on_match(m: StreamPeerBuffer) -> void:
 	# newer servers: seconds left in the round and the next level
 	var round_left := m.get_float() if m.get_available_bytes() >= 4 else 0.0
 	var next := NetClient.get_str8(m) if m.get_available_bytes() >= 1 else ""
+	var _match_state_prev := _match_state
 	if state == 0 and _match_state == 1:
 		game.clear_stuck_bolts()   # a new match starts clean
 		game.announcer.reset()
+		game.replay.reset()
 	_match_state = state
 	if state == 1:
 		var w := _fighter(winner)
 		var wname: String = names.get(winner, "") if w == null else w.display_name
 		game.hud.show_round_end(wname, w.frags if w else 0, Hud.level_title(next), seconds)
+		if _match_state_prev != 1:
+			game.replay.play_round_end(seconds)   # the round's farthest and coolest kill
 	else:
 		game.hud.hide_round_end()
 		game.hud.set_round_time(round_left)

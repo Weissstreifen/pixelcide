@@ -23,7 +23,7 @@ Settings: put a file named .env next to docker-compose.yml, for example
     MAX_PLAYERS=16
 
 MAPS is the map rotation: file names from levels/ without .level, separated by commas (one name = always
-that map). Every round lasts ROUND_TIME seconds; then the player with the most frags wins the round (10 s
+that map). Every round lasts ROUND_TIME seconds; then the player with the most frags wins the round (16 s
 winner screen) and the next map loads for everyone. Players need the same maps in their game (it loads
 them by name).
 

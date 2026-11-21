@@ -15,6 +15,7 @@ var pause_menu: PauseMenu
 var console: GameConsole
 var debug_overlay: DebugOverlay
 var announcer: Announcer
+var replay: Replay
 var _stuck_bolts := {}       # shooter key -> Array[Bolt], oldest first
 
 ## How the menu started this match: {"mode": "offline"/"online", "level", "host", "port", "name", "color"}.
@@ -72,6 +73,8 @@ func _ready() -> void:
 	add_child(debug_overlay)
 	announcer = Announcer.new()
 	add_child(announcer)
+	replay = Replay.new()
+	add_child(replay)
 
 	# local player
 	var online := _online_target()
@@ -208,6 +211,8 @@ func switch_level(path: String) -> void:
 	clear_stuck_bolts()
 	if announcer:
 		announcer.reset()
+	if replay:
+		replay.reset()
 	for d in _dummies:
 		fighters.erase(d[0])
 		d[0].queue_free()
@@ -252,6 +257,8 @@ func restart() -> void:
 	clear_stuck_bolts()
 	if announcer:
 		announcer.reset()
+	if replay:
+		replay.reset()
 	for node in get_children():
 		if node is Grenade and not is_instance_valid(node.thrower):
 			node.queue_free()
@@ -291,6 +298,8 @@ func _spawn(f: Fighter) -> void:
 func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	if announcer:
 		announcer.on_kill(killer, victim)
+	if replay:
+		replay.on_kill(killer, victim, weapon_id)
 	if weapon_id == "crossbow":
 		# pinned to the wall behind: the bolt's direction, or from the killer if we never saw the bolt
 		var dir := victim.last_hit_dir
@@ -322,8 +331,11 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 		text = _death_line(killer, victim, weapon_id)
 		var limit := Tuning.i("game.frag_limit")
 		if limit > 0 and killer.frags >= limit and _match_over <= 0.0:
-			_match_over = 5.0
-			hud.message("%s wins the match!" % PlayerName.plain(killer.display_name), 5.0)
+			# winner screen; with replays of the round's best kills when there are some
+			_match_over = 15.0
+			hud.message("%s wins the match!" % PlayerName.plain(killer.display_name), _match_over)
+			if replay:
+				replay.play_round_end(_match_over)
 	hud.feed(text)
 	_death_burst(victim)
 	_respawns.append([victim, Tuning.f("char.respawn_time")])
@@ -480,6 +492,8 @@ func explode(pos: Vector3, attacker: Fighter, gid := 0xFFFF, announce := true, k
 			pos.distance_to(player.center()), player.is_on_floor()])
 	var radius := Tuning.f(kind + ".radius")
 	effects.explosion(pos, radius)
+	if replay and not replay.playing:
+		replay.record_explosion(pos, radius)
 	Sfx.play_at("explosion", pos, 0.1, 4.0)
 	var space := get_world_3d().direct_space_state
 	for f in fighters:

@@ -145,6 +145,19 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 | Esc | menu (resume, volume, Feel Studio, leave, quit) |
 | M | sound on / off |
 
+## Esc menu, announcer, replays
+
+- **Esc menu**: volume, *Crosshair* (shape +, + with dot, x, dot, circle; color, size, thickness, gap,
+  opacity, outline, opening with the spread; live preview), *Switch to picked-up weapons* (off by
+  default), *Announcer* on/off. All personal, saved in the user folder (`settings.cfg`).
+- **Announcer**: First Blood, Double / Multi / Mega / Ultra / Monster Kill (kills within 3 s), Killing
+  Spree / Rampage / Dominating / Unstoppable / Godlike (5 / 10 / 15 / 20 / 25 kills without dying). Your
+  own as a callout with a sound, other players' sprees in the kill feed. Recorded voices in
+  `assets/sounds/announcer/` replace the synthesized stingers (see the README there).
+- **Replays**: at the end of a round (online) or match (offline, frag limit) the round's farthest kill and
+  its coolest kill (an air shot, or a kill from the air) play from the killer's eyes during the winner
+  screen. Every client records what it saw; nothing extra goes over the network.
+
 ## Feel Studio (F1)
 
 Every gameplay number lives in `scripts/tuning.gd` and shows up in the studio with a slider,

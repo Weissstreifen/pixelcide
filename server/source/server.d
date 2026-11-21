@@ -14,8 +14,8 @@ import protocol;
 import paper.levelfile;
 
 enum long TIMEOUT_MS = 5000;
-enum long RESTART_DELAY_MS = 5000;     // winner screen after a frag limit (same level again)
-enum long INTERMISSION_MS = 10000;     // winner screen at the end of a round before the next level
+enum long RESTART_DELAY_MS = 16000;    // winner screen after a frag limit (same level again), with the replays
+enum long INTERMISSION_MS = 16000;     // winner screen + the replays of the round's best kills, then the next level
 enum size_t MAX_UNACKED = 2000;
 enum int HITS_PER_SECOND = 60;
 enum float DAMAGE_CAP = 400;

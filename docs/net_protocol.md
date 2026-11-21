@@ -138,9 +138,9 @@ except the `camera.*` and `game.volume` keys), and reads these keys itself (defa
   thrower); if the thrower left, nobody gets it. SCORES are also sent after every KILL.
 - Death: frags +1 for the killer, -1 for suicides (no killer or killer == victim). The server sends KILL, then
   SPAWN `respawn_time` later at the spawn point farthest from living players (plus a little randomness).
-- Frag limit: MATCH over with the winner, 5 s later scores reset (SCORES), everyone respawns, items reset (ITEMS).
+- Frag limit: MATCH over with the winner, 16 s later (winner screen with replays) scores reset (SCORES), everyone respawns, items reset (ITEMS).
 - Rounds and map rotation (`--round-time`, several `--level`s): when the time is up (or the frag limit is
-  reached) MATCH over names the player with the most frags; 10 s later LEVEL switches everyone to the next
+  reached) MATCH over names the player with the most frags; 16 s later (winner screen and the replays of the round's farthest and coolest kill, played by every client from what it recorded) LEVEL switches everyone to the next
   level, then scores reset, everyone respawns and items reset as above. Pickups are refused while the
   round is over.
 - Maps: on ACCEPT and LEVEL the client looks for the level with that hash in the game (`levels/`) and in
