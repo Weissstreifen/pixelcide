@@ -7,10 +7,11 @@
 #   git clone <this repository> ~/pixel_shooter
 #   cd ~/pixel_shooter && tools/install_server.sh
 #
-# Update later:   cd ~/pixel_shooter && git pull && tools/install_server.sh
+# Update later:   cd ~/pixel_shooter && tools/install_server.sh      (it runs git pull itself)
 #
-# By default the server is built from this checkout inside Docker (openD in a build stage, no compiler
-# needed on the machine). Alternatively install a release package:
+# By default the checkout is updated (git pull, as the checkout's owner) and the server is built from it
+# inside Docker (openD in a build stage, no compiler needed on the machine). Alternatively install a release
+# package:
 #
 #   tools/install_server.sh --package paper-arena-server-linux-x86_64.tar.gz
 #
@@ -21,6 +22,7 @@
 #   --maps LIST      map rotation of a new install (default castle,western,sand2,jungle; .env is kept)
 #   --port PORT      UDP port of a new install (default 27500; an existing .env is kept)
 #   --open-firewall  also allow the UDP port in ufw, if ufw is active (needs sudo)
+#   --no-pull        build from the checkout as it is (no git pull)
 #
 # The settings in <dir>/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS) survive updates; levels, rules (the gameplay
 # values of data/tuning.json) and the server itself are replaced.
@@ -32,7 +34,10 @@ DIR=""
 MAPS="castle,western,sand2,jungle"
 PORT="27500"
 OPEN_FW=0
+PULL=1
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+SELF="$REPO/tools/$(basename "$0")"
+ARGS=("$@")
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -42,7 +47,8 @@ while [ $# -gt 0 ]; do
         --maps|--level) MAPS="$2"; shift 2 ;;
         --port) PORT="$2"; shift 2 ;;
         --open-firewall) OPEN_FW=1; shift ;;
-        -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
+        --no-pull) PULL=0; shift ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
@@ -62,6 +68,23 @@ if [ "$ME" != "root" ] && [ "$ME" != "$OWNER" ]; then
 fi
 if [ "$ME" = "$OWNER" ] && ! docker info > /dev/null 2>&1; then
     die "$OWNER can't use docker: sudo usermod -aG docker $OWNER (then log in again), or run this with sudo"
+fi
+
+# --- update the checkout first (building from source)
+if [ -z "$PACKAGE" ] && [ "$PULL" = 1 ] && [ -d "$REPO/.git" ]; then
+    REPO_OWNER=$(stat -c %U "$REPO")
+    rgit() { git -c safe.directory="$REPO" -C "$REPO" "$@"; }
+    before=$(rgit rev-parse HEAD)
+    say "Updating the checkout in $REPO (git pull)"
+    if [ "$ME" = "$REPO_OWNER" ]; then
+        rgit pull --ff-only || die "git pull failed - fix the checkout, or run with --no-pull"
+    else
+        sudo -u "$REPO_OWNER" -H git -C "$REPO" pull --ff-only || die "git pull failed - fix the checkout, or run with --no-pull"
+    fi
+    if [ "$(rgit rev-parse HEAD)" != "$before" ]; then
+        say "Updated to $(rgit log -1 --format='%h %s'); starting the new install script"
+        exec bash "$SELF" --no-pull "${ARGS[@]}"
+    fi
 fi
 
 WORK=$(mktemp -d)
@@ -141,6 +164,6 @@ Paper Arena server is running: UDP port $PORT, files in $DIR
   Logs:               cd $DIR && docker compose logs -f
   Stop / start:       docker compose down / docker compose up -d   (in $DIR)
   Settings:           $DIR/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS), then: docker compose up -d
-  Update:             cd $REPO && git pull && tools/install_server.sh
+  Update:             cd $REPO && tools/install_server.sh   (pulls the newest version itself)
 UDP port $PORT must be open in the firewall / router / cloud security group.
 EOF

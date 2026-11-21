@@ -38,7 +38,7 @@ Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`
 ```
 git clone <this repository> ~/pixel_shooter
 cd ~/pixel_shooter && tools/install_server.sh        # -> ~/pixel_shooter_server, docker compose up -d
-cd ~/pixel_shooter && git pull && tools/install_server.sh   # update (keeps the settings in .env)
+cd ~/pixel_shooter && tools/install_server.sh        # update: pulls, rebuilds (keeps the settings in .env)
 ```
 
 It builds the server from the checkout inside Docker (no compiler needed on the machine), copies the
