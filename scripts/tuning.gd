@@ -85,7 +85,8 @@ func _define_all() -> void:
 	d("jump.release_cut", 1.0, 0.2, 1, 0.05, "Upward velocity multiplier when jump released early (1 = no variable jump)")
 
 	# --- Crouch / duck
-	d("duck.ground_speed_mult", 0.45, 0.1, 1, 0.05, "Speed multiplier while crouched on ground")
+	d("duck.ground_speed_mult", 0.35, 0.1, 1, 0.05, "Speed multiplier while crouched on ground")
+	d("duck.air_speed_mult", 0.6, 0.1, 1, 0.05, "Air strafe / air control speed while crouched in the air (duck jumps are for clearing edges, not for going fast)")
 	d("duck.anim_speed", 18.0, 1, 60, 1, "How fast the leg flap animates (1/s)")
 	d("duck.air_tuck", true, 0, 0, 0, "Crouching in air tucks the feet up (duck jump). Off = shrinks from top like ground crouch")
 	d("duck.camera_lerp", 14.0, 1, 60, 1, "Camera height smoothing when crouching")
@@ -93,9 +94,9 @@ func _define_all() -> void:
 	# --- Parkour: slide / mantle
 	d("parkour.slide_enabled", true, 0, 0, 0, "Crouching at speed on ground starts a slide")
 	d("parkour.slide_min_speed", 6.0, 0, 20, 0.1, "Minimum horizontal speed to start a slide")
-	d("parkour.slide_boost", 2.0, 0, 10, 0.1, "Speed added when the slide starts")
-	d("parkour.slide_friction", 0.9, 0, 10, 0.05, "Friction while sliding")
-	d("parkour.slide_boost_max_speed", 10.0, 0, 40, 0.5, "The slide boost doesn't push you above this speed (stops endless duck + jump chains)")
+	d("parkour.slide_boost", 0.5, 0, 10, 0.1, "Speed added when the slide starts (only on a fresh duck press, not when landing with duck held)")
+	d("parkour.slide_friction", 2.5, 0, 10, 0.05, "Friction while sliding")
+	d("parkour.slide_boost_max_speed", 10.0, 0, 40, 0.5, "The slide boost doesn't push you above this speed, nor above run speed (stops endless duck + jump chains)")
 	d("parkour.slope_slide_accel", 1.0, 0, 5, 0.05, "Sliding on a slope: gravity pulls you along it (x gravity x slope). 0 = slopes don't matter")
 	d("parkour.slope_landing_mult", 1.0, 0, 3, 0.05, "Landing on a slope with duck held turns this much of the fall speed into speed down the slope")
 	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")

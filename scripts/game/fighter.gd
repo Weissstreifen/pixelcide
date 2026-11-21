@@ -501,11 +501,11 @@ func _update_movement(delta: float) -> void:
 		# momentum (strafing, landing from an air strafe) is dropped
 		_slide_dir = Vector3(-sin(yaw), 0, -cos(yaw))
 		var along := maxf(0.0, Vector3(velocity.x, 0, velocity.z).dot(_slide_dir))
-		if fast and _slide_cd <= 0.0:
+		if fast and _slide_cd <= 0.0 and crouch_edge:   # holding duck through landings gives no boost
 			_slide_cd = Tuning.f("parkour.slide_cooldown")
-			# the boost tops out at slide_boost_max_speed: chaining slides is fun, not infinite speed
+			# the boost tops out at run speed (and slide_boost_max_speed): a slide is never faster than running
 			var boosted := along + Tuning.f("parkour.slide_boost")
-			along = minf(boosted, maxf(along, Tuning.f("parkour.slide_boost_max_speed")))
+			along = minf(boosted, maxf(along, minf(Tuning.f("parkour.slide_boost_max_speed"), max_speed)))
 		velocity.x = _slide_dir.x * along
 		velocity.z = _slide_dir.z * along
 		Sfx.play_at("slide", global_position, 0.05)
@@ -562,6 +562,8 @@ func _update_movement(delta: float) -> void:
 			hv = _slide_dir * maxf(0.0, hv.dot(_slide_dir))
 	else:
 		var wish_speed := max_speed * wish_len
+		if ducked:
+			wish_speed *= Tuning.f("duck.air_speed_mult")
 		hv = _air_accelerate(hv, wish_dir, wish_speed, delta)
 		hv = _air_strafe(hv, wish_dir, wish_speed, minf(max_speed, _air_speed_cap), delta)
 		hv = _air_control(hv, wish_dir, delta)
