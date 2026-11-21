@@ -51,6 +51,11 @@ static func enabled() -> bool:
 	return Tuning.b("game.announcer")
 
 
+## Kills since the fighter's last death (the scoreboard shows it from 3 on).
+func streak(f: Fighter) -> int:
+	return int(_spree.get(f.get_instance_id(), 0)) if f else 0
+
+
 ## A new round (or level): everyone starts from zero, First Blood is up for grabs again.
 func reset() -> void:
 	_spree.clear()

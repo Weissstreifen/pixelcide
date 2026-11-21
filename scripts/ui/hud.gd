@@ -132,8 +132,8 @@ func _ready() -> void:
 	_score.scroll_active = false
 	_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score.set_anchors_preset(Control.PRESET_CENTER)
-	_score.position = Vector2(-260, -200)
-	_score.custom_minimum_size = Vector2(520, 0)
+	_score.position = Vector2(-310, -200)
+	_score.custom_minimum_size = Vector2(620, 0)
 	_score.add_theme_font_size_override("normal_font_size", 20)
 	_score.add_theme_constant_override("outline_size", 6)
 	_score.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -244,7 +244,7 @@ func callout(text: String, color: Color) -> void:
 	_pop_root.add_child(l)
 	var vp := get_viewport().get_visible_rect().size
 	l.size = Vector2(vp.x, 60)
-	l.position = Vector2(0, vp.y * 0.24)
+	l.position = Vector2(0, vp.y * 0.14)   # above the scoreboard
 	l.pivot_offset = Vector2(vp.x * 0.5, 30)
 	l.scale = Vector2(1.5, 1.5)
 	var tw := l.create_tween()
@@ -336,9 +336,13 @@ func _process(delta: float) -> void:
 	if _score.visible:
 		var rows: Array = Game.instance.fighters.filter(func(x: Variant) -> bool: return is_instance_valid(x) and not x.is_dummy)
 		rows.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.frags > b.frags)
-		var t := "[table=3][cell][color=#ffec27]NAME[/color]      [/cell][cell][color=#ffec27]FRAGS  [/color][/cell][cell][color=#ffec27]DEATHS[/color][/cell]"
+		var t := "[table=4][cell][color=#ffec27]NAME[/color]      [/cell][cell][color=#ffec27]FRAGS  [/color][/cell][cell][color=#ffec27]DEATHS  [/color][/cell][cell][color=#ffec27]STREAK[/color][/cell]"
+		var ann: Announcer = Game.instance.announcer
 		for r: Fighter in rows:
-			t += "[cell]%s      [/cell][cell]%d[/cell][cell]%d[/cell]" % [r.display_name, r.frags, r.deaths]
+			# the kill streak (kills since the last death), from 3 on
+			var st := ann.streak(r) if ann else 0
+			var st_txt := ("[color=#ffa300]%d[/color]" % st) if st >= 3 else ""
+			t += "[cell]%s      [/cell][cell]%d[/cell][cell]%d[/cell][cell]%s[/cell]" % [r.display_name, r.frags, r.deaths, st_txt]
 		_score.text = t + "[/table]"
 
 	# --- viewmodel
