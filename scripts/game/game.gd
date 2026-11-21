@@ -641,7 +641,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Tuning.set_value("camera.third_person", not Tuning.b("camera.third_person"))
 	elif event.is_action_pressed("release_mouse"):
 		if pause_menu.visible:
-			pause_menu.close()
+			if not pause_menu.back():
+				pause_menu.close()
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			if not studio.visible:

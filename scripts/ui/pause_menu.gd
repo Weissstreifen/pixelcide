@@ -1,11 +1,13 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc in a match: resume, Feel Studio, leave to the main menu, quit.
+## Esc in a match: resume, options (volume, gameplay toggles, Feel Studio, crosshair), leave to the main menu, quit.
 
 var _panel: PanelContainer
 var _title: Label
 
 
+var _main: VBoxContainer
+var _options: VBoxContainer
 var _switch: CheckBox
 var _xhair: CrosshairEditor
 
@@ -19,13 +21,27 @@ func _ready() -> void:
 	add_child(center)
 	_panel = PanelContainer.new()
 	center.add_child(_panel)
-	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 10)
-	_panel.add_child(box)
+	var pages := VBoxContainer.new()
+	_panel.add_child(pages)
 	_title = Label.new()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(_title)
-	_button(box, "Resume", close)
+	pages.add_child(_title)
+
+	# main page: Resume, Options, Leave to menu, Quit
+	_main = VBoxContainer.new()
+	_main.add_theme_constant_override("separation", 10)
+	pages.add_child(_main)
+	_button(_main, "Resume", close)
+	_button(_main, "Options", func() -> void: _show_options(true))
+	_button(_main, "Leave to menu", _leave)
+	_button(_main, "Quit", func() -> void: get_tree().quit())
+
+	# options page
+	_options = VBoxContainer.new()
+	_options.add_theme_constant_override("separation", 10)
+	_options.visible = false
+	pages.add_child(_options)
+	var box := _options
 	var vrow := HBoxContainer.new()
 	var vl := Label.new()
 	vl.text = "Volume"
@@ -48,7 +64,7 @@ func _ready() -> void:
 	Tuning.set_value("game.pickup_switch", bool(cfg.get_value("gameplay", "pickup_switch", false)))
 	var sw := CheckBox.new()
 	_switch = sw
-	sw.text = "Switch to picked-up weapons"
+	sw.text = "Automatically use new weapon"
 	sw.button_pressed = Tuning.b("game.pickup_switch")
 	sw.toggled.connect(func(on: bool) -> void:
 		Tuning.set_value("game.pickup_switch", on)
@@ -60,7 +76,7 @@ func _ready() -> void:
 	# the kill streak announcer
 	Tuning.set_value("game.announcer", bool(cfg.get_value("gameplay", "announcer", true)))
 	var an := CheckBox.new()
-	an.text = "Announcer (Double Kill, Killing Spree, ...)"
+	an.text = "Announcer"
 	an.button_pressed = Tuning.b("game.announcer")
 	an.toggled.connect(func(on: bool) -> void:
 		Tuning.set_value("game.announcer", on)
@@ -78,9 +94,27 @@ func _ready() -> void:
 		_xhair.open())
 	_xhair = CrosshairEditor.new()
 	add_child(_xhair)
-	_xhair.closed.connect(open)
-	_button(box, "Leave to menu", _leave)
-	_button(box, "Quit", func() -> void: get_tree().quit())
+	_xhair.closed.connect(func() -> void:
+		open()
+		_show_options(true))
+	_button(box, "Back", func() -> void: _show_options(false))
+
+
+func _show_options(on: bool) -> void:
+	_main.visible = not on
+	_options.visible = on
+	if on:
+		_title.text = "Options"
+	elif Game.instance:
+		_title.text = "Menu" if Game.instance.net == null else "Menu (the match goes on)"
+
+
+## Esc: from the options page back to the main page (true), else nothing to go back to (false).
+func back() -> bool:
+	if visible and _options.visible:
+		_show_options(false)
+		return true
+	return false
 
 
 func _button(box: Control, text: String, cb: Callable) -> void:
@@ -94,7 +128,7 @@ func _button(box: Control, text: String, cb: Callable) -> void:
 func open() -> void:
 	if _switch:
 		_switch.set_pressed_no_signal(Tuning.b("game.pickup_switch"))   # may have changed in the Feel Studio
-	_title.text = "Menu" if Game.instance.net == null else "Menu (the match goes on)"
+	_show_options(false)
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
