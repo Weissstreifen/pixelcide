@@ -1,5 +1,7 @@
 # Builds the game for Linux and Windows (x86_64) and the dedicated server package, and publishes them as a
 # release: every push to main replaces the prerelease "playtest", a tag v* makes a normal release.
+# With the secret PUBLIC_RELEASE_TOKEN, the same files also go to the public repo Weissstreifen/paper-arena
+# ("playtest", and for a tag v* the version plus the rolling "stable"), for the download page on weissstreifen.eu.
 # Runs on the runner label `parin-ci` (Arch + openD, see parin_kit/tools/ci/README.md). It clones with CI_TOKEN
 # (or the job's automatic token) and publishes with the automatic token (or RELEASE_TOKEN, scope write:repository).
 name: build
@@ -71,31 +73,54 @@ jobs:
       - name: Publish the release
         env:
           TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          PUBLIC_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
         run: |
           exec > >(tee -a "$HOME/ci.log") 2>&1
           cd "$HOME/w/game"
-          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY"
-          auth="Authorization: token $TOKEN"
-          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
-            tag="$GITHUB_REF_NAME"; pre=false; title="Paper Arena $tag"
-          else
-            tag="playtest"; pre=true; title="Playtest build ($(git log -1 --format=%h))"
-            # the rolling playtest release always points at the newest main
-            curl -fsS -X DELETE -H "$auth" "$api/releases/tags/$tag" > /dev/null 2>&1 || true
-            curl -fsS -X DELETE -H "$auth" "$api/tags/$tag" > /dev/null 2>&1 || true
-          fi
+          # the public, code-free repository the download page on weissstreifen.eu links to
+          public_repo="Weissstreifen/paper-arena"
           body="$(git log -1 --format='%h %s')
 
           Game: PaperArena-windows-x86_64.zip / PaperArena-linux-x86_64.tar.gz (unpack, run; Join server in the menu).
           Server: paper-arena-server-linux-x86_64.tar.gz (unpack on the server, docker compose up -d, UDP port 27500; see README.txt inside)."
-          id=$(jq -n --arg t "$tag" --arg c "$GITHUB_SHA" --arg n "$title" --arg b "$body" --argjson p $pre \
-                 '{tag_name: $t, target_commitish: $c, name: $n, body: $b, prerelease: $p}' \
-               | curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api/releases" | jq -r .id)
-          for f in dist/*; do
-            curl -fsS -X POST -H "$auth" -F "attachment=@$f" "$api/releases/$id/assets?name=$(basename "$f")" > /dev/null
-            echo "uploaded $(basename "$f")"
-          done
-          echo "release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag"
+
+          # publish <repo> <token> <tag> <prerelease> <title> <target commit or branch>
+          # The rolling tags "playtest" and "stable" are deleted and made again, so their download URLs stay the same.
+          publish() {
+            local repo="$1" auth="Authorization: token $2" tag="$3" pre="$4" title="$5" target="$6" id f
+            local api="$GITHUB_SERVER_URL/api/v1/repos/$repo"
+            if [ "$tag" = playtest ] || [ "$tag" = stable ]; then
+              curl -fsS -X DELETE -H "$auth" "$api/releases/tags/$tag" > /dev/null 2>&1 || true
+              curl -fsS -X DELETE -H "$auth" "$api/tags/$tag" > /dev/null 2>&1 || true
+            fi
+            id=$(jq -n --arg t "$tag" --arg c "$target" --arg n "$title" --arg b "$body" --argjson p "$pre" \
+                   '{tag_name: $t, target_commitish: $c, name: $n, body: $b, prerelease: $p}' \
+                 | curl -fsS -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api/releases" | jq -r .id)
+            for f in dist/*; do
+              curl -fsS -X POST -H "$auth" -F "attachment=@$f" "$api/releases/$id/assets?name=$(basename "$f")" > /dev/null
+              echo "uploaded $(basename "$f") to $repo"
+            done
+            echo "release: $GITHUB_SERVER_URL/$repo/releases/tag/$tag"
+          }
+
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            tag="$GITHUB_REF_NAME"; title="Paper Arena $tag"
+            publish "$GITHUB_REPOSITORY" "$TOKEN" "$tag" false "$title" "$GITHUB_SHA"
+          else
+            title="Playtest build ($(git log -1 --format=%h))"
+            publish "$GITHUB_REPOSITORY" "$TOKEN" playtest true "$title" "$GITHUB_SHA"
+          fi
+
+          # The public repo has no source code, so its tags point at its own main branch.
+          # PUBLIC_RELEASE_TOKEN: a token of Weissstreifen with scope write:repository (the job token only reaches this repo).
+          if [ -z "${PUBLIC_TOKEN:-}" ]; then
+            echo "PUBLIC_RELEASE_TOKEN is not set: not publishing to $public_repo"
+          elif [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            publish "$public_repo" "$PUBLIC_TOKEN" "$tag" false "$title" main
+            publish "$public_repo" "$PUBLIC_TOKEN" stable false "$title" main
+          else
+            publish "$public_repo" "$PUBLIC_TOKEN" playtest true "$title" main
+          fi
 
       - name: Report a failure (end of the log as a comment on the issue "CI build log")
         if: failure()
