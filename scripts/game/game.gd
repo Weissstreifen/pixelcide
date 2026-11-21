@@ -304,8 +304,12 @@ func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
 	if killer == null or killer == victim:
 		victim.frags -= 1
 		text = _death_line(null, victim, weapon_id)
+		if victim == player:
+			hud.score_popup(-1)
 	else:
 		killer.frags += 1
+		if killer == player:
+			hud.score_popup(1)
 		text = _death_line(killer, victim, weapon_id)
 		var limit := Tuning.i("game.frag_limit")
 		if limit > 0 and killer.frags >= limit and _match_over <= 0.0:

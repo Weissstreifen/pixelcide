@@ -30,6 +30,8 @@ var _hint: Label
 var _hit_t := 0.0
 var _hit_head := false
 var _hit_kill := false
+var _kill_t := 0.0             # the big kill marker (seconds left)
+const KILL_MARK_TIME := 0.6
 var _kick := 0.0
 var _kick_vel := 0.0
 var _flash_t := 0.0
@@ -74,6 +76,7 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	root.add_child(_cross)
+	_pop_root = root
 
 	_health = _label(root, 40, Control.PRESET_BOTTOM_LEFT, Vector2(24, -70))
 	_nades = _label(root, 22, Control.PRESET_BOTTOM_LEFT, Vector2(24, -110))
@@ -160,6 +163,8 @@ func bind(f: Fighter, controller: PlayerController) -> void:
 		_hit_t = 0.25
 		_hit_head = head
 		_hit_kill = killed
+		if killed:
+			_kill_t = KILL_MARK_TIME
 		Sfx.play("kill" if killed else ("headshot" if head else "hit"), 0.05))
 	f.damaged.connect(func(amount: float, _a: Fighter) -> void:
 		_hurt = clampf(_hurt + amount / 60.0, 0.0, 0.6))
@@ -221,6 +226,32 @@ func hide_round_end() -> void:
 	_banner.visible = false
 
 
+var _pop_root: Control
+
+
+## "+1" (you scored) or "-1" (you fell off the map / killed yourself) next to the crosshair; floats up and fades.
+func score_popup(points: int) -> void:
+	if _pop_root == null or points == 0:
+		return
+	var l := Label.new()
+	l.text = ("+%d" if points > 0 else "%d") % points
+	l.add_theme_font_size_override("font_size", 44)
+	l.add_theme_constant_override("outline_size", 10)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_color_override("font_color", Color("00e436") if points > 0 else Color("ff004d"))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pop_root.add_child(l)
+	var vp := get_viewport().get_visible_rect().size
+	l.position = vp * 0.5 + Vector2(40, -20)
+	l.pivot_offset = Vector2(20, 25)
+	l.scale = Vector2(1.6, 1.6)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "position:y", l.position.y - 60.0, 1.3).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.8)
+	tw.tween_callback(l.queue_free)
+
+
 func message(text: String, duration := 2.0) -> void:
 	_center.text = text
 	_center_t = duration
@@ -232,6 +263,7 @@ func _process(delta: float) -> void:
 	var f := player
 	var vp := get_viewport().get_visible_rect().size
 	_hit_t = maxf(0.0, _hit_t - delta)
+	_kill_t = maxf(0.0, _kill_t - delta)
 	_hurt = maxf(0.0, _hurt - delta * 0.8)
 	_flash_t -= delta
 	_vignette.color.a = _hurt * 0.5
@@ -338,3 +370,14 @@ func _draw_cross() -> void:
 		var s := 10.0 + (1.0 - a) * 4.0
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			_cross.draw_line(c + d * s * 0.5, c + d * s * 1.4, hc, 3.0)
+	if _kill_t > 0.0:
+		# a kill: a big red X that pops out and fades
+		var k := 1.0 - _kill_t / KILL_MARK_TIME            # 0 .. 1
+		var pop := 1.0 + 0.6 * exp(-k * 10.0)            # starts 60 % bigger, settles
+		var a := clampf(_kill_t / (KILL_MARK_TIME * 0.5), 0.0, 1.0)
+		var inner := 12.0 * pop
+		var outer := 34.0 * pop
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			var dn: Vector2 = d.normalized()
+			_cross.draw_line(c + dn * inner, c + dn * outer, Color(0, 0, 0, a), 9.0)
+			_cross.draw_line(c + dn * inner, c + dn * outer, Color(1, 0, 0.3, a), 5.0)
