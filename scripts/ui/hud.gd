@@ -229,6 +229,31 @@ func hide_round_end() -> void:
 var _pop_root: Control
 
 
+## A big callout in the upper middle (announcer: DOUBLE KILL, KILLING SPREE, ...); pops in and fades.
+func callout(text: String, color: Color) -> void:
+	if _pop_root == null:
+		return
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", 46)
+	l.add_theme_constant_override("outline_size", 12)
+	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	l.add_theme_color_override("font_color", color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pop_root.add_child(l)
+	var vp := get_viewport().get_visible_rect().size
+	l.size = Vector2(vp.x, 60)
+	l.position = Vector2(0, vp.y * 0.24)
+	l.pivot_offset = Vector2(vp.x * 0.5, 30)
+	l.scale = Vector2(1.5, 1.5)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.9)
+	tw.tween_property(l, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(l.queue_free)
+
+
 ## "+1" (you scored) or "-1" (you fell off the map / killed yourself) next to the crosshair; floats up and fades.
 func score_popup(points: int) -> void:
 	if _pop_root == null or points == 0:

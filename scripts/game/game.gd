@@ -14,6 +14,7 @@ var net: NetGame             # null when playing offline
 var pause_menu: PauseMenu
 var console: GameConsole
 var debug_overlay: DebugOverlay
+var announcer: Announcer
 var _stuck_bolts := {}       # shooter key -> Array[Bolt], oldest first
 
 ## How the menu started this match: {"mode": "offline"/"online", "level", "host", "port", "name", "color"}.
@@ -69,6 +70,8 @@ func _ready() -> void:
 	add_child(console)
 	debug_overlay = DebugOverlay.new()
 	add_child(debug_overlay)
+	announcer = Announcer.new()
+	add_child(announcer)
 
 	# local player
 	var online := _online_target()
@@ -203,6 +206,8 @@ func _make_fighter(p_name: String, team: int) -> Fighter:
 ## Loads another level in place (joining a server that runs a different one).
 func switch_level(path: String) -> void:
 	clear_stuck_bolts()
+	if announcer:
+		announcer.reset()
 	for d in _dummies:
 		fighters.erase(d[0])
 		d[0].queue_free()
@@ -245,6 +250,8 @@ func restart() -> void:
 			f.queue_free()
 	_respawns = _respawns.filter(func(e: Array) -> bool: return is_instance_valid(e[0]) and e[0].is_dummy)
 	clear_stuck_bolts()
+	if announcer:
+		announcer.reset()
 	for node in get_children():
 		if node is Grenade and not is_instance_valid(node.thrower):
 			node.queue_free()
@@ -282,6 +289,8 @@ func _spawn(f: Fighter) -> void:
 
 
 func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
+	if announcer:
+		announcer.on_kill(killer, victim)
 	if weapon_id == "crossbow":
 		# pinned to the wall behind: the bolt's direction, or from the killer if we never saw the bolt
 		var dir := victim.last_hit_dir

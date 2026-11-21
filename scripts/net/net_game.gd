@@ -509,6 +509,7 @@ func _on_match(m: StreamPeerBuffer) -> void:
 	var next := NetClient.get_str8(m) if m.get_available_bytes() >= 1 else ""
 	if state == 0 and _match_state == 1:
 		game.clear_stuck_bolts()   # a new match starts clean
+		game.announcer.reset()
 	_match_state = state
 	if state == 1:
 		var w := _fighter(winner)

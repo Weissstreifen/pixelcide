@@ -143,7 +143,37 @@ func _build() -> void:
 	_streams["mantle"] = _wav(_noise(0.08, 0.2, 0.25))
 	_streams["bounce"] = _wav(_sweep(420, 300, 0.04, 0.2, true))
 	_streams["hurt"] = _wav(_sweep(220, 110, 0.12, 0.3, true))
+	_build_announcer()
 	_streams["switch"] = _concat([_noise(0.02, 0.9, 0.2), _silence(0.05), _noise(0.02, 0.9, 0.2)])
+
+
+## Announcer stingers (Announcer): rising arpeggios, the bigger the streak the higher and longer.
+func _build_announcer() -> void:
+	_streams["ann_first_blood"] = _mix([_sweep(330, 110, 0.55, 0.3, true), _noise(0.25, 0.2, 0.25)])
+	var multi := {"double_kill": 2, "multi_kill": 3, "mega_kill": 4, "ultra_kill": 5, "monster_kill": 6}
+	for id in multi:
+		_streams["ann_" + id] = _arp([523.0, 659.0, 784.0, 1047.0, 1319.0, 1568.0].slice(0, multi[id]), 0.07, 0.22, true)
+	var spree := {"killing_spree": 392.0, "rampage": 440.0, "dominating": 494.0, "unstoppable": 523.0, "godlike": 587.0}
+	for id in spree:
+		var f: float = spree[id]
+		_streams["ann_" + id] = _arp([f, f * 1.25, f * 1.5, f * 2.0], 0.1, 0.4, false)
+
+
+## Notes one after another; the last one rings longer.
+func _arp(freqs: Array, step: float, last: float, square: bool) -> AudioStreamWAV:
+	var parts := []
+	for k in freqs.size():
+		var f: float = freqs[k]
+		var d := last if k == freqs.size() - 1 else step
+		parts.append(_sweep(f, f * (1.02 if k == freqs.size() - 1 else 1.0), d, 0.24, square))
+		parts.append(_silence(0.015))
+	return _concat(parts)
+
+
+## Replaces a sound (e.g. a recorded announcer voice instead of the stinger).
+func set_stream(sound: String, stream: AudioStream) -> void:
+	if stream:
+		_streams[sound] = stream
 
 
 func _env(t: float, dur: float) -> float:

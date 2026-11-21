@@ -237,6 +237,7 @@ func _define_all() -> void:
 	d("game.switch_time", 0.22, 0, 1.5, 0.01, "Weapon switch time")
 	d("game.frag_limit", 25, 0, 200, 1, "Frags to win (0 = endless)")
 	d("game.show_hitboxes", false, 0, 0, 0, "Draw collision bodies (debug)")
+	d("game.announcer", true, 0, 0, 0, "Kill streak announcer: Double Kill, Killing Spree, ... (personal; also in the Esc menu)")
 	d("game.pickup_switch", false, 0, 0, 0, "Switch to a weapon when you pick it up (personal; also in the Esc menu)")
 	d("game.decal_life", 6.0, 0, 30, 0.5, "Bullet impact decal lifetime (great for checking hit patterns)")
 	d("game.tracer_life", 0.08, 0, 1, 0.01, "Tracer lifetime")
@@ -426,7 +427,7 @@ func save() -> String:
 
 ## Personal values in the repository's tuning file (your camera and volume while you tune) are not
 ## shipped: release builds start with the defaults for these.
-const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.pickup_switch"]
+const PERSONAL_PREFIXES := ["camera.", "game.volume", "game.show_hitboxes", "game.pickup_switch", "game.announcer"]
 
 
 func load_saved() -> void:

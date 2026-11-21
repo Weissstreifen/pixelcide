@@ -57,6 +57,18 @@ func _ready() -> void:
 		c.set_value("gameplay", "pickup_switch", on)
 		c.save(Sfx.SETTINGS))
 	box.add_child(sw)
+	# the kill streak announcer
+	Tuning.set_value("game.announcer", bool(cfg.get_value("gameplay", "announcer", true)))
+	var an := CheckBox.new()
+	an.text = "Announcer (Double Kill, Killing Spree, ...)"
+	an.button_pressed = Tuning.b("game.announcer")
+	an.toggled.connect(func(on: bool) -> void:
+		Tuning.set_value("game.announcer", on)
+		var c := ConfigFile.new()
+		c.load(Sfx.SETTINGS)
+		c.set_value("gameplay", "announcer", on)
+		c.save(Sfx.SETTINGS))
+	box.add_child(an)
 	if Game.studio_allowed():
 		_button(box, "Feel Studio (F1)", func() -> void:
 			visible = false
