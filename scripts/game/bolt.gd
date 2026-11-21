@@ -20,6 +20,7 @@ var _mat: StandardMaterial3D
 var _light: OmniLight3D
 var _cool := -1.0        # stuck: seconds since it hit (it cools from red-hot to dark metal)
 var _ember_t := 0.0
+var _trail: Trail       # a short glowing streak behind the shaft while it flies
 var _flown := 0.0        # hidden until it is clear of the shooter's view (the shaft trails behind the tip)
 
 
@@ -57,6 +58,10 @@ func setup(p_shooter: Fighter, p_velocity: Vector3) -> void:
 	_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mesh.visible = false
 	add_child(_mesh)
+	if Tuning.f("crossbow.trail_time") > 0.0:
+		_trail = Trail.new()
+		_trail.life = Tuning.f("crossbow.trail_time")
+		add_child(_trail)
 
 
 ## Called right after it is placed: face the flight direction at once (no frame with the wrong
@@ -78,6 +83,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_life -= delta
 	if _life <= 0.0:
+		_end_trail()
 		queue_free()
 		return
 	velocity.y -= Tuning.f("crossbow.gravity") * delta
@@ -97,6 +103,8 @@ func _physics_process(delta: float) -> void:
 		if not _mesh.visible and _flown > 1.0:
 			_mesh.visible = true
 			reset_physics_interpolation()
+		if _trail and _mesh.visible:
+			_trail.add(global_position + global_transform.basis.z * 0.6)   # from the end of the shaft
 		return
 	var target: Fighter = hit.get("fighter")
 	if target:
@@ -107,10 +115,12 @@ func _physics_process(delta: float) -> void:
 			game.apply_hit(target, dmg, shooter if is_instance_valid(shooter) else null, "crossbow", hit.head)
 		game.spawn_blood(hit.pos, -dir)
 		Sfx.play_at("bolt_hit", hit.pos, 0.1)
+		_end_trail()
 		queue_free()
 		return
 	# the world: stick in it (the tip a little inside, the shaft sticking out)
 	Sfx.play_at("bolt_hit", hit.pos, 0.1)
+	_end_trail()
 	if ghost:
 		global_position = hit.pos + dir * 0.1
 		_wait_t = 2.0
@@ -166,6 +176,12 @@ func _cool_down(delta: float) -> void:
 	_light.visible = t < 1.0
 	if t >= 1.0:
 		_cool = -1.0
+
+
+func _end_trail() -> void:
+	if _trail:
+		_trail.release()
+		_trail = null
 
 
 func _face(dir: Vector3) -> void:

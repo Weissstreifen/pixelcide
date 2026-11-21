@@ -170,6 +170,7 @@ func _define_all() -> void:
 	})
 	d("crossbow.speed", 50.0, 10, 300, 1, "Bolt speed (m/s)")
 	d("crossbow.gravity", 4.0, 0, 30, 0.5, "Bolt drop (m/s^2): lead and aim a bit high at range")
+	d("crossbow.trail_time", 0.15, 0, 1, 0.01, "Glowing streak behind a flying bolt: how long it lingers (s). 0 = no trail")
 	d("crossbow.zoom_fov", 35.0, 5, 90, 1, "Zoomed FOV (right mouse)")
 	d("crossbow.zoom_sens_mult", 0.5, 0.05, 1, 0.01, "Mouse sensitivity multiplier while zoomed")
 	d("crossbow.scope_mode", "hold", 0, 0, 0, "Zoom on hold or toggle", SCOPE_MODES)
