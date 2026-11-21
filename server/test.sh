@@ -51,5 +51,5 @@ cat "$TMP/server.log"
 
 if [[ $status -ne 0 ]]; then echo "== FAILED"; exit "$status"; fi
 grep -q "kill: " "$TMP/server.log" || { echo "server log has no kills"; exit 1; }
-grep -q "match over: winner" "$TMP/server.log" || { echo "server log has no match end"; exit 1; }
+grep -q "round over: winner" "$TMP/server.log" || { echo "server log has no match end"; exit 1; }
 echo "== ALL PASSED"

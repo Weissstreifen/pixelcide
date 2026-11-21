@@ -63,8 +63,9 @@ jobs:
           cd "$HOME/w/game"
           pkg=build/paper-arena-server
           mkdir -p "$pkg/rules"
-          cp server/package/Dockerfile server/package/docker-compose.yml server/package/README.txt "$pkg/"
+          cp server/package/Dockerfile server/package/docker-compose.yml server/package/README.txt server/package/bot.sh "$pkg/"
           cp server/paper_server "$pkg/"
+          mkdir -p "$pkg/game" && cp build/linux/PaperArena.x86_64 "$pkg/game/"   # the bots
           cp -r levels "$pkg/"
           if [ -f data/tuning.json ]; then cp data/tuning.json "$pkg/rules/"; else echo '{}' > "$pkg/rules/tuning.json"; fi
           tar -czf dist/paper-arena-server-linux-x86_64.tar.gz -C build paper-arena-server

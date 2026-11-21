@@ -1,5 +1,6 @@
 # Start:  docker compose up -d        Logs:  docker compose logs -f        Stop:  docker compose down
-# Another level or port: set LEVEL / PORT in a .env file next to this one (see README.txt).
+# Settings in a .env file next to this one (see README.txt): MAPS (the rotation), ROUND_TIME (seconds),
+# MIN_PLAYERS (bots fill up to this many while humans play), PORT, MAX_PLAYERS.
 services:
   paper-server:
     build: .
@@ -8,5 +9,7 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-27500}:${PORT:-27500}/udp"
-    command: ["--level", "levels/${LEVEL:-arena_01}.level", "--rules", "rules/tuning.json",
-              "--port", "${PORT:-27500}", "--max-players", "${MAX_PLAYERS:-16}"]
+    command: ["--level", "${MAPS:-castle,western,sand2,jungle}", "--rules", "rules/tuning.json",
+              "--port", "${PORT:-27500}", "--max-players", "${MAX_PLAYERS:-16}",
+              "--round-time", "${ROUND_TIME:-600}", "--min-players", "${MIN_PLAYERS:-6}",
+              "--bot-cmd", "./bot.sh {name} {port}"]

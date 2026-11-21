@@ -18,18 +18,18 @@
 #   --package FILE   install a server package from the Forgejo release instead of building from source
 #   --user NAME      the user that owns and runs the server (default: ecsomie)
 #   --dir PATH       install here instead of /home/<user>/pixel_shooter_server
-#   --level NAME     level of a new install (default arena_01; an existing .env is kept)
+#   --maps LIST      map rotation of a new install (default castle,western,sand2,jungle; .env is kept)
 #   --port PORT      UDP port of a new install (default 27500; an existing .env is kept)
 #   --open-firewall  also allow the UDP port in ufw, if ufw is active (needs sudo)
 #
-# The settings in <dir>/.env (LEVEL, PORT, MAX_PLAYERS) survive updates; levels, rules (the gameplay
+# The settings in <dir>/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS) survive updates; levels, rules (the gameplay
 # values of data/tuning.json) and the server itself are replaced.
 set -euo pipefail
 
 PACKAGE=""
 OWNER="ecsomie"
 DIR=""
-LEVEL="arena_01"
+MAPS="castle,western,sand2,jungle"
 PORT="27500"
 OPEN_FW=0
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
         --package) PACKAGE="$2"; shift 2 ;;
         --user) OWNER="$2"; shift 2 ;;
         --dir) DIR="$2"; shift 2 ;;
-        --level) LEVEL="$2"; shift 2 ;;
+        --maps|--level) MAPS="$2"; shift 2 ;;
         --port) PORT="$2"; shift 2 ;;
         --open-firewall) OPEN_FW=1; shift ;;
         -h|--help) sed -n '2,29p' "$0"; exit 0 ;;
@@ -83,7 +83,12 @@ else
     cp -r "$REPO/server/source" "$NEW/src/server/"
     cp -r "$REPO/common/source" "$NEW/src/common/"
     cp "$REPO/server/package/Dockerfile.source" "$NEW/Dockerfile"
-    cp "$REPO/server/package/docker-compose.yml" "$REPO/server/package/README.txt" "$NEW/"
+    cp "$REPO/server/package/docker-compose.yml" "$REPO/server/package/README.txt" "$REPO/server/package/bot.sh" "$NEW/"
+    # the game, for the bot clients (the image downloads the Godot binary and imports the project)
+    mkdir -p "$NEW/src/game/tools"
+    cp -r "$REPO/project.godot" "$REPO/icon.svg" "$REPO/scenes" "$REPO/scripts" "$REPO/assets" "$REPO/levels" \
+        "$REPO/data" "$NEW/src/game/"
+    cp "$REPO/tools/fetch_godot.py" "$NEW/src/game/tools/"
     cp -r "$REPO/levels" "$NEW/"
     if [ -f "$REPO/data/tuning.json" ]; then cp "$REPO/data/tuning.json" "$NEW/rules/"; else echo '{}' > "$NEW/rules/tuning.json"; fi
 fi
@@ -91,12 +96,18 @@ fi
 # --- install / update (the settings in .env stay)
 say "Installing into $DIR"
 mkdir -p "$DIR"
-rm -rf "$DIR/levels" "$DIR/rules" "$DIR/src" "$DIR/paper_server"
+rm -rf "$DIR/levels" "$DIR/rules" "$DIR/src" "$DIR/paper_server" "$DIR/game" "$DIR/bot.sh"
 cp -r "$NEW/." "$DIR/"
 if [ ! -f "$DIR/.env" ]; then
-    printf 'LEVEL=%s\nPORT=%s\nMAX_PLAYERS=16\n' "$LEVEL" "$PORT" > "$DIR/.env"
-    say "New settings: $DIR/.env (LEVEL=$LEVEL, PORT=$PORT)"
+    printf 'MAPS=%s\nROUND_TIME=600\nMIN_PLAYERS=6\nPORT=%s\nMAX_PLAYERS=16\n' "$MAPS" "$PORT" > "$DIR/.env"
+    say "New settings: $DIR/.env (MAPS=$MAPS, PORT=$PORT)"
 else
+    # older installs: LEVEL (one map) became MAPS (the rotation), plus rounds and bots
+    if ! grep -q '^MAPS=' "$DIR/.env"; then
+        sed -i '/^LEVEL=/d' "$DIR/.env"
+        printf 'MAPS=%s\nROUND_TIME=600\nMIN_PLAYERS=6\n' "$MAPS" >> "$DIR/.env"
+        say "Settings updated: map rotation MAPS=$MAPS, 10 min rounds, bots up to 6 players ($DIR/.env)"
+    fi
     say "Keeping the settings in $DIR/.env"
 fi
 [ "$ME" = "root" ] && chown -R "$OWNER:$(id -gn "$OWNER")" "$DIR"
@@ -129,7 +140,7 @@ Paper Arena server is running: UDP port $PORT, files in $DIR
   Players join with:  <this server's address>:$PORT   (main menu > Join server)
   Logs:               cd $DIR && docker compose logs -f
   Stop / start:       docker compose down / docker compose up -d   (in $DIR)
-  Settings:           $DIR/.env (LEVEL, PORT, MAX_PLAYERS), then: docker compose up -d
+  Settings:           $DIR/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS), then: docker compose up -d
   Update:             cd $REPO && git pull && tools/install_server.sh
 UDP port $PORT must be open in the firewall / router / cloud security group.
 EOF

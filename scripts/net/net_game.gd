@@ -99,6 +99,8 @@ func _is_personal(key: String) -> bool:
 func _on_failed(reason: String) -> void:
 	_connected = false
 	print("[net] ", reason)
+	if "--net-bot" in OS.get_cmdline_user_args() and not "--net-shots" in OS.get_cmdline_user_args():
+		get_tree().quit()   # a bot the server started: done when the server lets it go
 	game.hud.message(reason + "  -  Esc for the menu", 30.0)
 	game.player.die(null, "void")
 
@@ -279,7 +281,8 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		36: _on_fire(m)
 		37: _on_grenade(m)
 		38: _on_explode(m)
-		39: _on_match(m.get_u8(), m.get_u8(), m.get_float())
+		39: _on_match(m)
+		49: _on_level(NetClient.get_str8(m), m.get_u32())
 		40: _on_scores(m)
 		41: _on_chat(m.get_u8(), NetClient.get_str8(m))
 		47: _on_name(m.get_u8(), NetClient.get_str8(m))
@@ -504,14 +507,37 @@ func _on_explode(m: StreamPeerBuffer) -> void:
 var _match_state := 0
 
 
-func _on_match(state: int, winner: int, seconds: float) -> void:
+func _on_match(m: StreamPeerBuffer) -> void:
+	var state := m.get_u8()
+	var winner := m.get_u8()
+	var seconds := m.get_float()
+	# newer servers: seconds left in the round and the next level
+	var round_left := m.get_float() if m.get_available_bytes() >= 4 else 0.0
+	var next := NetClient.get_str8(m) if m.get_available_bytes() >= 1 else ""
 	if state == 0 and _match_state == 1:
 		game.clear_stuck_bolts()   # a new match starts clean
 	_match_state = state
 	if state == 1:
 		var w := _fighter(winner)
-		game.hud.message("%s wins the match!" % (PlayerName.plain(w.display_name) if w else "Nobody"), seconds)
+		var wname: String = names.get(winner, "") if w == null else w.display_name
+		game.hud.show_round_end(wname, w.frags if w else 0, Hud.level_title(next), seconds)
+	else:
+		game.hud.hide_round_end()
+		game.hud.set_round_time(round_left)
 	# scores come with SCORES (sent after a restart and on join)
+
+
+## Map rotation: the server's next round is on another level. Load it now; SPAWN, SCORES and ITEMS follow.
+func _on_level(level_name: String, hash: int) -> void:
+	var path := "res://levels/%s.level" % level_name
+	if not FileAccess.file_exists(path):
+		game.hud.message("The server plays %s - this game does not have that map (update the game)" % level_name, 10.0)
+		return
+	game.switch_level(path)
+	if game.level.file_hash != hash:
+		game.hud.message("Your copy of %s differs from the server's - update the game" % Hud.level_title(level_name), 6.0)
+	else:
+		game.hud.message(Hud.level_title(level_name), 2.5)
 
 
 func _on_scores(m: StreamPeerBuffer) -> void:

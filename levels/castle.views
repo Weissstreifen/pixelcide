@@ -1,0 +1,19 @@
+# name x y z yaw pitch (feet, degrees)
+00_aerial -36 24 -40 -140 -32
+00_aerial_south 36 24 40 40 -32
+01_overview_north_field -30 0.05 -40 -135 12
+02_bridge_gate 0 0.05 -40 180 8
+03_courtyard_north -18 0.05 -15 -110 5
+04_keep_from_wallwalk 14 6.05 -24 155 -12
+05_great_hall_inside 14 0.05 7 -10 5
+06_barracks_balcony -6 0.05 12 70 10
+07_moat_east 30 -2.45 22 0 0
+08_tower_inside 21 0.05 -21 -30 25
+09_keep_roof -4 8.05 4 -30 -8
+10_wall_corridor 24 0.05 17 0 0
+11_keep_inside -4 0.05 1 -100 10
+12_gatehouse_room 4 6.05 -22 40 5
+13_hall_roof 17 8.55 9 0 -10
+14_south_field 20 0.05 40 20 15
+15_keep_stairs -4 0.05 -4 -90 15
+16_wall_ramp -2 0.05 -16 -70 15

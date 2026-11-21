@@ -9,7 +9,7 @@ signal failed(reason: String)
 signal message(type: int, buf: StreamPeerBuffer)
 
 const MAGIC := 0x31504150
-const VERSION := 1
+const VERSION := 2   # must match PROTOCOL_VERSION in server/source/protocol.d (docs/net_protocol.md)
 const MAX_PACKET := 1200
 const K_CONNECT := 1
 const K_ACCEPT := 2
@@ -193,6 +193,7 @@ func _physics_process(delta: float) -> void:
 				b.put_u16(VERSION)
 				put_str8(b, _name)
 				b.put_u8(_color)
+				b.put_u8(1 if "--net-bot" in OS.get_cmdline_user_args() else 0)   # flags: bit 0 = a bot
 				_udp.put_packet(b.data_array)
 		Status.CONNECTED:
 			if Time.get_ticks_msec() - _last_recv_ms > 5000:
@@ -249,7 +250,7 @@ func _receive() -> void:
 				accepted.emit()
 			K_REJECT:
 				if status == Status.CONNECTING:
-					_fail("Server says: " + get_str8(b))
+					_fail(get_str8(b))
 			K_BYE:
 				if status == Status.CONNECTED:
 					_fail("The server closed the connection")

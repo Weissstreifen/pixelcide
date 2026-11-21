@@ -17,6 +17,11 @@ var _nades: Label
 var _frags: Label
 var _speed: Label
 var _center: Label
+var _timer: Label              # online rounds: time left, top center
+var _banner: RichTextLabel     # end of a round: the winner and the next map
+var _round_end_ms := -1        # Time.get_ticks_msec() when the round ends (-1 = no time limit)
+var _banner_end_ms := 0
+var _banner_text := ""
 var _feed: VBoxContainer
 var _score: RichTextLabel
 var _vignette: ColorRect
@@ -88,6 +93,30 @@ func _ready() -> void:
 	_center.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_center.position.y += 80
 	root.add_child(_center)
+	_timer = Label.new()
+	_timer.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_timer.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer.position.y = 12
+	_timer.add_theme_font_size_override("font_size", 28)
+	_timer.add_theme_constant_override("outline_size", 8)
+	_timer.add_theme_color_override("font_outline_color", Color.BLACK)
+	_timer.visible = false
+	root.add_child(_timer)
+	_banner = RichTextLabel.new()
+	_banner.bbcode_enabled = true
+	_banner.fit_content = true
+	_banner.scroll_active = false
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_banner.custom_minimum_size = Vector2(900, 0)
+	_banner.position = Vector2(-450, 70)
+	_banner.add_theme_font_size_override("normal_font_size", 30)
+	_banner.add_theme_font_size_override("bold_font_size", 30)
+	_banner.add_theme_constant_override("outline_size", 8)
+	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	_banner.visible = false
+	root.add_child(_banner)
 	_feed = VBoxContainer.new()
 	_feed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_feed.position = Vector2(-380, 16)
@@ -163,6 +192,35 @@ func feed(text: String) -> void:
 	tw.tween_callback(l.queue_free)
 
 
+## "castle" -> "Castle" (level files are named in lower case).
+static func level_title(level_name: String) -> String:
+	return level_name.capitalize() if level_name != "" else ""
+
+
+## Online rounds: `seconds` left (0 = no time limit, the timer hides).
+func set_round_time(seconds: float) -> void:
+	_round_end_ms = Time.get_ticks_msec() + int(seconds * 1000.0) if seconds > 0.0 else -1
+
+
+## End of a round: the winner (BBCode name) with their frags and the next map, for `seconds`.
+func show_round_end(winner_bb: String, frags: int, next_title: String, seconds: float) -> void:
+	_round_end_ms = -1
+	_banner_end_ms = Time.get_ticks_msec() + int(seconds * 1000.0)
+	if winner_bb == "":
+		_banner_text = "[center][font_size=26][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=46]Nobody scored[/font_size]"
+	else:
+		_banner_text = "[center][font_size=26][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=46]%s[/font_size]\nwins the round with %d frag%s" % [
+			winner_bb, frags, "" if frags == 1 else "s"]
+	if next_title != "":
+		_banner_text += "\n[font_size=22][color=#c2c3c7]Next map: [color=#ffffff]%s[/color] in {s} s[/color][/font_size]" % next_title
+	_banner_text += "[/center]"
+	_banner.visible = true
+
+
+func hide_round_end() -> void:
+	_banner.visible = false
+
+
 func message(text: String, duration := 2.0) -> void:
 	_center.text = text
 	_center_t = duration
@@ -202,10 +260,22 @@ func _process(delta: float) -> void:
 	if Game.instance and Game.instance.net:
 		_speed.text += "    " + Game.instance.net.status_text()
 
-	# --- scoreboard
-	_score.visible = Input.is_action_pressed("scores")
+	# --- round timer and winner screen (online)
+	var now_ms := Time.get_ticks_msec()
+	_timer.visible = _round_end_ms >= 0
+	if _timer.visible:
+		var left := maxi(0, int(ceil((_round_end_ms - now_ms) / 1000.0)))
+		_timer.text = "%d:%02d" % [left / 60, left % 60]
+		_timer.modulate = Color("ff004d") if left <= 30 else Color.WHITE
+	if _banner.visible:
+		var s := maxi(0, int(ceil((_banner_end_ms - now_ms) / 1000.0)))
+		_banner.text = _banner_text.replace("{s}", str(s))
+		_center.text = ""   # no "Respawning..." over it
+
+	# --- scoreboard (also on the winner screen)
+	_score.visible = Input.is_action_pressed("scores") or _banner.visible
 	if _score.visible:
-		var rows: Array = Game.instance.fighters.filter(func(x: Fighter) -> bool: return not x.is_dummy)
+		var rows: Array = Game.instance.fighters.filter(func(x: Variant) -> bool: return is_instance_valid(x) and not x.is_dummy)
 		rows.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.frags > b.frags)
 		var t := "[table=3][cell][color=#ffec27]NAME[/color]      [/cell][cell][color=#ffec27]FRAGS  [/color][/cell][cell][color=#ffec27]DEATHS[/color][/cell]"
 		for r: Fighter in rows:

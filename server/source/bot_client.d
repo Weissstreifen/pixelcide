@@ -274,10 +274,10 @@ ItemMsg itemOf(const(ubyte)[] m) {
     check(r.ok && r.atEnd, "malformed ITEM");
     return i;
 }
-struct Match { ubyte state, winner; float seconds; }
+struct Match { ubyte state, winner; float seconds, roundLeft; string next; }
 Match matchOf(const(ubyte)[] m) {
     auto r = Reader(m[1 .. $]);
-    auto x = Match(r.u8(), r.u8(), r.f32());
+    auto x = Match(r.u8(), r.u8(), r.f32(), r.f32(), r.str8());
     check(r.ok && r.atEnd, "malformed MATCH");
     return x;
 }
@@ -327,9 +327,16 @@ void scenario(ushort port, string levelPath, string rulesPath, double loss) {
     writeln("[1] REJECT on a wrong protocol version");
     auto old = new Bot("Old", 0, port);
     bots = [old];
-    old.sendConnect(99);
+    old.sendConnect(1);
     waitFor(() => old.rejected, 2000, "REJECT");
+    check(old.rejectReason.canFind("older than this server"), "REJECT says the game is too old");
     ok("REJECT \"%s\"", old.rejectReason);
+    auto future = new Bot("Future", 0, port);
+    bots = [old, future];
+    future.sendConnect(99);
+    waitFor(() => future.rejected, 2000, "REJECT");
+    check(future.rejectReason.canFind("server needs an update"), "REJECT says the server is too old");
+    ok("REJECT \"%s\"", future.rejectReason);
 
     writefln("[2] connect A (lossless) and B (drops %.0f%% of received and sent datagrams)", loss * 100);
     auto a = new Bot("Alice", 3, port);

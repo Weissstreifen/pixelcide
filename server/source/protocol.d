@@ -3,7 +3,9 @@
 module protocol;
 
 enum uint MAGIC = 0x31504150; // "PAP1"
-enum ushort PROTOCOL_VERSION = 1;
+/// Bump on every change old clients or servers can't handle (they are refused at CONNECT).
+/// 1: first version. 2: map rotation (LEVEL, MATCH round fields), saw blades, the JOIN bot flag.
+enum ushort PROTOCOL_VERSION = 2;
 enum ushort DEFAULT_PORT = 27500;
 enum size_t RELIABLE_BUDGET = 1200; // header + reliable entries of a DATA packet
 enum ubyte NONE = 255;              // "no player" in id fields
@@ -18,7 +20,7 @@ enum Msg : ubyte {
     hit = 10, selfDamage = 11, fire = 12, grenade = 13, explode = 14, pickup = 15, chat = 16, respawnMe = 17, rocket = 18, bolt = 19, boltStuck = 20, name = 21, saw = 22,
     // server -> client, reliable
     join = 30, leave = 31, damage = 32, kill = 33, spawn = 34, item = 35, sFire = 36, sGrenade = 37,
-    sExplode = 38, match = 39, scores = 40, sChat = 41, health = 42, items = 43, sRocket = 44, sBolt = 45, sBoltStuck = 46, sName = 47, sSaw = 48,
+    sExplode = 38, match = 39, scores = 40, sChat = 41, health = 42, items = 43, sRocket = 44, sBolt = 45, sBoltStuck = 46, sName = 47, sSaw = 48, sLevel = 49,
     // unreliable
     state = 50, snapshot = 51, ping = 52, pong = 53,
 }

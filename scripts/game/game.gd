@@ -126,6 +126,8 @@ func _online_target() -> Dictionary:
 		launch["name"] = _arg_value("--name")
 	if _arg_value("--color") != "":
 		launch["color"] = int(_arg_value("--color"))
+	elif "--net-bot" in OS.get_cmdline_user_args() and addr != "":
+		launch["color"] = randi() % Tiles.TEAM_COLORS.size()   # bots the server starts: a random color
 	var parts := addr.rsplit(":", true, 1)
 	return {"host": parts[0], "port": int(parts[1]) if parts.size() > 1 else 27500}
 
@@ -374,6 +376,10 @@ func _on_dummy_damaged(amount: float, _attacker: Fighter, dummy: Fighter) -> voi
 
 func _process(delta: float) -> void:
 	Tiles.poll(delta)
+	# a fighter freed without remove_fighter() must not stay in the list (typed loops over it fail)
+	for k in range(fighters.size() - 1, -1, -1):
+		if not is_instance_valid(fighters[k]) or fighters[k].is_queued_for_deletion():
+			fighters.remove_at(k)
 
 
 func _physics_process(delta: float) -> void:

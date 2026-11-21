@@ -28,7 +28,9 @@ Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`
   Studio. Unpack, run, *Join server* in the menu with `host:27500`. (Windows warns about an unknown
   publisher: More info > Run anyway.)
 - `paper-arena-server-linux-x86_64.tar.gz`: unpack on the server, `docker compose up -d`, open UDP port
-  27500. `LEVEL=movement_lab` in a `.env` file picks another level; `README.txt` inside has the rest.
+  27500. It rotates the maps castle, western, sand2 and jungle in 10 minute rounds (the player with the
+  most frags wins the round) and fills up to 6 players with bots while humans play. `MAPS`,
+  `ROUND_TIME` and `MIN_PLAYERS` in a `.env` file change that; `README.txt` inside has the rest.
   The server sends the gameplay values of `data/tuning.json` to every player.
 
 **Your own server** (with Docker and the compose plugin; the user, default `ecsomie`, in the docker group):
@@ -40,8 +42,9 @@ cd ~/pixel_shooter && git pull && tools/install_server.sh   # update (keeps the 
 ```
 
 It builds the server from the checkout inside Docker (no compiler needed on the machine), copies the
-levels and the gameplay values of `data/tuning.json`, and starts it on UDP 27500. `--help` lists the
-options (`--level`, `--port`, `--user`, `--package` for a release package instead).
+levels, the game (the bots are the game running headless) and the gameplay values of `data/tuning.json`,
+and starts it on UDP 27500. `--help` lists the options (`--maps`, `--port`, `--user`, `--package` for a
+release package instead).
 
 A tag `v*` makes a normal release the same way. When a build fails, the end of its log is posted to the
 issue "CI build log".
@@ -53,7 +56,13 @@ The dedicated server is written in D (openD) and lives in `server/` (see `server
 ```
 cd server && dub build
 ./paper_server --level ../levels/arena_01.level [--port 27500] [--rules ../data/tuning.json]
+./paper_server --level ../levels/castle.level,../levels/jungle.level --round-time 600 \
+    --min-players 6 --bot-cmd "godot --headless --path .. -- --connect 127.0.0.1:{port} --net-bot --name {name}"
 ```
+
+Several levels are a map rotation: every round lasts `--round-time` seconds (the timer is shown at the
+top), then the winner screen and the next map. `--min-players` starts bot clients with `--bot-cmd` while
+humans are on, and lets them go when humans take their places.
 
 Players join from the main menu with `host:port`. The netcode is built so a good connection
 feels like playing offline (details in `docs/net_protocol.md`):

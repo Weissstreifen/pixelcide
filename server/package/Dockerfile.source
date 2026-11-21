@@ -1,5 +1,6 @@
 # Paper Arena dedicated server, built from the repository's source (used by tools/install_server.sh).
-# Stage 1: openD's ldc2 compiles a static binary. Stage 2: a small image with the binary, levels and rules.
+# Stage 1: openD's ldc2 compiles a static binary. Stage 2: the game for the bot clients (the Godot binary and
+# the project, imported). Stage 3: the image with the binary, the game, levels and rules.
 FROM debian:bookworm-slim AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates curl xz-utils gcc libc6-dev libxml2 zlib1g \
@@ -15,9 +16,20 @@ RUN ldc2 -O2 -release -static -of=paper_server -I=server/source -I=common/source
         2>&1 | grep -v -e "statically linked applications" -e "note: the message above" -e "in function" || true; \
     test -x paper_server
 
+FROM debian:bookworm-slim AS game
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates python3 \
+    && rm -rf /var/lib/apt/lists/*
+ARG GODOT_VERSION=4.7.2
+COPY src/game /game
+RUN python3 /game/tools/fetch_godot.py --version "$GODOT_VERSION" --editor /game \
+    && (/game/godot --headless --path /game --import > /dev/null 2>&1 || true) \
+    && test -d /game/.godot
+
 FROM debian:bookworm-slim
 WORKDIR /srv/paper
 COPY --from=build /src/paper_server ./paper_server
+COPY --from=game /game ./game
+COPY bot.sh ./bot.sh
 COPY levels ./levels
 COPY rules ./rules
 EXPOSE 27500/udp

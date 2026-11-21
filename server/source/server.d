@@ -14,7 +14,8 @@ import protocol;
 import paper.levelfile;
 
 enum long TIMEOUT_MS = 5000;
-enum long RESTART_DELAY_MS = 5000;
+enum long RESTART_DELAY_MS = 5000;     // winner screen after a frag limit (same level again)
+enum long INTERMISSION_MS = 10000;     // winner screen at the end of a round before the next level
 enum size_t MAX_UNACKED = 2000;
 enum int HITS_PER_SECOND = 60;
 enum float DAMAGE_CAP = 400;
@@ -101,6 +102,13 @@ LevelInfo loadLevelInfo(string path, out string warning) {
     return li;
 }
 
+struct BotProc {
+    import std.process : Pid;
+    Pid pid;
+    string name;
+    long startedAt;
+}
+
 final class Client {
     ubyte id;
     Address addr;
@@ -114,6 +122,7 @@ final class Client {
     immutable(ubyte)[][] unreliable; // queued for the next DATA (PONGs)
     immutable(ubyte)[][] stuckBolts; // the newest BOLT_STUCK messages (as relayed), for players who join
     bool kick;                       // drop at the next tick (too many unacked messages)
+    bool isBot;                      // a bot client the server started (JOIN flag bit 0)
     bool urgent;                     // has something to send now (reliable message, PONG, a fresh STATE)
 
     bool alive;
@@ -156,9 +165,25 @@ final class Server {
     ubyte winner = NONE;
     long restartAt;
 
+    // map rotation: every round lasts roundTimeMs (0 = until the frag limit), then the next level
+    LevelInfo[] rotation;
+    size_t levelIndex;
+    long roundTimeMs;
+    long roundEndAt = -1;
+
+    // bots: while humans are on, bot processes (botCmd) keep the player count at minPlayers
+    int minPlayers;
+    string[] botCmd;                 // {name} and {port} are replaced
+    ushort port;
+    BotProc[] botProcs;
+    long lastBotCheck, lastBotSpawn;
+    size_t botNameIndex;
+
     this(LevelInfo level, Rules rules, ushort port, int maxPlayers) {
         this.level = level;
+        this.rotation = [level];
         this.rules = rules;
+        this.port = port;
         slots = new Client[maxPlayers];
         slotFreedAt = new long[maxPlayers];
         slotFreedAt[] = -SLOT_REUSE_MS - 1;
@@ -205,6 +230,7 @@ final class Server {
     /// Sends BYE to every client.
     void shutdown() {
         foreach (c; slots) if (c !is null) sendBye(c);
+        stopBots();
         log("server shutting down");
     }
 
@@ -264,8 +290,11 @@ final class Server {
                 broadcast(msgItem(cast(ushort) i, NONE));
             }
         }
+        // the round's time is up: winner screen, then the next level
+        if (!matchOver && roundEndAt >= 0 && t >= roundEndAt) endRound(bestPlayer(), INTERMISSION_MS);
         // match restart
         if (matchOver && t >= restartAt) restartMatch();
+        if (t - lastBotCheck >= 1000) { lastBotCheck = t; manageBots(t); }
         // one DATA per client: unacked reliables + PONGs + SNAPSHOT
         foreach (c; slots) {
             if (c is null) continue;
@@ -336,8 +365,11 @@ final class Server {
         auto name = r.str8();
         auto color = r.u8();
         if (!r.ok) return;
+        ubyte flags = r.remaining >= 1 ? r.u8() : 0;   // bit 0: a bot (older clients leave it out)
         if (ver != PROTOCOL_VERSION) {
-            sendReject(from, format("protocol version %s, server speaks %s", ver, PROTOCOL_VERSION));
+            sendReject(from, ver < PROTOCOL_VERSION
+                ? format("Your game is older than this server (protocol %s, server %s) - get the newest build", ver, PROTOCOL_VERSION)
+                : format("This server is older than your game (protocol %s, yours %s) - the server needs an update", PROTOCOL_VERSION, ver));
             return;
         }
         // prefer slots that have been free for a while, so in-flight messages about a player who just
@@ -353,11 +385,14 @@ final class Server {
         do c.token = uniform!uint(rng); while (c.token == 0);
         c.name = name.length ? name : "Player";
         c.color = color;
+        c.isBot = (flags & 1) != 0;
         c.lastRecv = now();
         slots[id] = c;
         byAddr[key] = c;
         sendAccept(c);
-        log("join: #%s \"%s\" from %s (%s/%s players)", c.id, c.name, key, playerCount(), slots.length);
+        log("join: #%s \"%s\"%s from %s (%s/%s players)", c.id, c.name, c.isBot ? " (bot)" : "", key,
+            playerCount(), slots.length);
+        if (roundEndAt < 0 && roundTimeMs > 0) roundEndAt = now() + roundTimeMs;   // the first player starts the clock
 
         foreach (o; slots) if (o !is null) send(c, msgJoin(o)); // everyone, the new player included
         broadcast(msgJoin(c), c.id);
@@ -525,7 +560,7 @@ final class Server {
         }
         case Msg.pickup: {
             auto idx = r.u16();
-            if (!r.ok || idx >= level.items.length || !c.alive) return;
+            if (!r.ok || idx >= level.items.length || !c.alive || matchOver) return;
             auto it = &level.items[idx];
             if (!it.available) return;
             it.available = false;
@@ -606,13 +641,8 @@ final class Server {
         if (k !is null) log("kill: #%s \"%s\" killed #%s \"%s\" (weapon %s), %s frags", k.id, k.name, v.id, v.name,
             weapon, k.frags);
         else log("kill: #%s \"%s\" died (weapon %s), %s frags", v.id, v.name, weapon, v.frags);
-        if (k !is null && rules.fragLimit > 0 && k.frags >= rules.fragLimit && !matchOver) {
-            matchOver = true;
-            winner = k.id;
-            restartAt = now() + RESTART_DELAY_MS;
-            broadcast(msgMatch());
-            log("match over: winner #%s \"%s\" with %s frags", k.id, k.name, k.frags);
-        }
+        if (k !is null && rules.fragLimit > 0 && k.frags >= rules.fragLimit && !matchOver)
+            endRound(k, rotation.length > 1 ? INTERMISSION_MS : RESTART_DELAY_MS);
     }
 
     /// Spawns (or respawns) a player at the spawn point farthest from the living players, plus 0-8 m randomness.
@@ -646,7 +676,42 @@ final class Server {
         return level.spawns[best];
     }
 
+    /// Most frags (fewer deaths break a tie); null without players or when nobody scored.
+    Client bestPlayer() {
+        Client best;
+        foreach (c; slots) {
+            if (c is null) continue;
+            if (best is null || c.frags > best.frags || (c.frags == best.frags && c.deaths < best.deaths)) best = c;
+        }
+        return best !is null && best.frags > 0 ? best : null;
+    }
+
+    /// The round is over (frag limit or time): `w` wins; the next round starts after `delayMs`, on the next
+    /// level of the rotation.
+    void endRound(Client w, long delayMs) {
+        matchOver = true;
+        winner = w !is null ? w.id : NONE;
+        restartAt = now() + delayMs;
+        broadcast(msgMatch());
+        if (w !is null) log("round over: winner #%s \"%s\" with %s frags", w.id, w.name, w.frags);
+        else log("round over: no players");
+    }
+
+    LevelInfo nextLevel() { return rotation[(levelIndex + 1) % rotation.length]; }
+
     void restartMatch() {
+        if (rotation.length > 1) {
+            // the next level: everyone loads it (LEVEL) before the spawns below arrive (same reliable stream)
+            levelIndex = (levelIndex + 1) % rotation.length;
+            level = rotation[levelIndex];
+            level.items = level.items.dup;
+            Writer w;
+            w.u8(Msg.sLevel); w.str8(level.name); w.u32(level.hash);
+            broadcast(w.buf.idup);
+            log("level: %s (hash %08x, %s spawns, %s items)", level.name, level.hash, level.spawns.length,
+                level.items.length);
+        }
+        roundEndAt = roundTimeMs > 0 && playerCount() > 0 ? now() + roundTimeMs : -1;
         matchOver = false;
         winner = NONE;
         foreach (ref it; level.items) it.available = true;
@@ -699,6 +764,87 @@ final class Server {
         w.u8(matchOver ? 1 : 0);
         w.u8(matchOver ? winner : NONE);
         w.f32(matchOver ? max(0, restartAt - now()) / 1000f : 0f);
+        // since the map rotation: seconds left in the round (0 = no time limit) and the next level
+        w.f32(!matchOver && roundEndAt >= 0 ? max(0, roundEndAt - now()) / 1000f : 0f);
+        w.str8(rotation.length > 1 ? nextLevel().name : level.name);
         return w.buf.idup;
+    }
+
+    // ------------------------------------------------------------------------------------- bots
+
+    static immutable string[] BOT_NAMES = ["Rex", "Mia", "Ozzy", "Jinx", "Gus", "Nova", "Zed", "Ivy", "Moss",
+        "Pip", "Bea", "Kit", "Ash", "Dot", "Fox", "Lou"];
+
+    /// While at least one human plays, starts bot processes until there are minPlayers players, and drops
+    /// bots when humans take their places. Without humans there are no bots (nothing to burn CPU for).
+    void manageBots(long t) {
+        import std.process : tryWait, kill;
+        // forget processes that ended
+        BotProc[] alive;
+        foreach (ref b; botProcs) {
+            auto r = tryWait(b.pid);
+            if (r.terminated) log("bot process %s ended (%s)", b.name, r.status);
+            else alive ~= b;
+        }
+        botProcs = alive;
+        if (minPlayers <= 0 || botCmd.length == 0) return;
+        size_t humans, bots;
+        foreach (c; slots) if (c !is null) { if (c.isBot) bots++; else humans++; }
+        size_t want = humans == 0 ? 0 : min(cast(size_t) max(0, minPlayers - cast(int) humans),
+            slots.length > humans ? slots.length - humans : 0);
+        // processes started but not joined yet count as coming
+        size_t joinedProcs;
+        foreach (ref b; botProcs) foreach (c; slots) if (c !is null && c.isBot && c.name == b.name) { joinedProcs++; break; }
+        size_t coming = bots + (botProcs.length - min(botProcs.length, joinedProcs));
+        if (coming < want && t - lastBotSpawn >= 1000) {
+            lastBotSpawn = t;
+            startBot();
+        } else if (bots > want) {
+            // the newest bot leaves
+            Client last;
+            foreach (c; slots) if (c !is null && c.isBot) last = c;
+            if (last !is null) {
+                foreach (ref b; botProcs) if (b.name == last.name) { try kill(b.pid); catch (Exception) {} }
+                dropClient(last, "bot not needed", true);
+            }
+        } else if (want == 0) {
+            foreach (ref b; botProcs) { try kill(b.pid); catch (Exception) {} }   // also ones still starting
+        }
+    }
+
+    void startBot() {
+        import std.process : spawnProcess, Config;
+        import std.stdio : File;
+        import std.array : replace;
+        import std.conv : to;
+        string pick;
+        foreach (k; 0 .. BOT_NAMES.length) {
+            auto n = botName(BOT_NAMES[(botNameIndex + k) % BOT_NAMES.length]);
+            bool used;
+            foreach (c; slots) if (c !is null && c.name == n) used = true;
+            foreach (ref b; botProcs) if (b.name == n) used = true;
+            if (!used) { pick = n; botNameIndex = (botNameIndex + k + 1) % BOT_NAMES.length; break; }
+        }
+        if (pick.length == 0) return;
+        string[] args;
+        foreach (a; botCmd) args ~= a.replace("{name}", pick).replace("{port}", to!string(port));
+        try {
+            auto devnull = File("/dev/null", "w");
+            auto pid = spawnProcess(args, File("/dev/null", "r"), devnull, devnull, null, Config.none);
+            botProcs ~= BotProc(pid, pick, now());
+            log("bot process started: %s", pick);
+        } catch (Exception e) {
+            log("cannot start a bot (%s): %s", args.length ? args[0] : "?", e.msg);
+            lastBotSpawn = now() + 30_000;   // don't retry every second
+        }
+    }
+
+    /// The name a bot joins with (exactly what the client sends: already clean BBCode).
+    static string botName(string n) { return "[color=#c2c3c7]" ~ n ~ "[/color] [color=#5f574f](bot)[/color]"; }
+
+    void stopBots() {
+        import std.process : kill, wait;
+        foreach (ref b; botProcs) { try { kill(b.pid); wait(b.pid); } catch (Exception) {} }
+        botProcs = null;
     }
 }

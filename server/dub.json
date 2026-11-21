@@ -1,6 +1,6 @@
 {
     "name": "paper_server",
-    "description": "Dedicated UDP server for Paper Arena (protocol version 1, see docs/net_protocol.md)",
+    "description": "Dedicated UDP server for Paper Arena (protocol version 2, see docs/net_protocol.md)",
     "license": "proprietary",
     "targetType": "executable",
     "sourcePaths": [

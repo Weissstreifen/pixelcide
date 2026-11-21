@@ -10,16 +10,26 @@ game's main menu: "Join server" with  <your server address>:27500
 
 Useful:
 
-    docker compose logs -f          joins, kills, match ends
+    docker compose logs -f          joins, kills, round ends, map changes, bots
     docker compose down             stop
     docker compose up -d --build    after replacing files (a new package, another level)
 
 Settings: put a file named .env next to docker-compose.yml, for example
 
-    LEVEL=movement_lab
+    MAPS=castle,western,sand2,jungle
+    ROUND_TIME=600
+    MIN_PLAYERS=6
     PORT=27500
     MAX_PLAYERS=16
 
-LEVEL is a file name from levels/ without .level. Players need the same level in their game (the
-game loads it by name when it joins). rules/tuning.json are the gameplay values every player gets
-(made in the Feel Studio); camera and volume stay each player's own.
+MAPS is the map rotation: file names from levels/ without .level, separated by commas (one name = always
+that map). Every round lasts ROUND_TIME seconds; then the player with the most frags wins the round (10 s
+winner screen) and the next map loads for everyone. Players need the same maps in their game (it loads
+them by name).
+
+MIN_PLAYERS: while at least one human plays, the server starts bots until there are this many players, and
+lets a bot go when another human joins (0 = no bots). Bots are the game itself running headless in the
+container (game/, bot.sh); each one takes some CPU and ~150 MB of memory. Without humans there are no bots.
+
+rules/tuning.json are the gameplay values every player gets (made in the Feel Studio); camera and volume
+stay each player's own. (LEVEL from older versions is replaced by MAPS.)

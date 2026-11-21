@@ -1,0 +1,14 @@
+# name x y z yaw pitch (feet position, degrees)
+01_street_north 0 0.05 -28 180 5
+02_saloon_front -10 0.05 -20 -150 10
+03_bar_room 3 0.05 -5.5 150 5
+04_saloon_upper -5 3.55 -3 -90 -10
+05_balcony -9 3.55 6 0 -3
+06_west_row -12 3.55 -30 -160 -8
+07_back_alley_west -31 0.05 -28 180 3
+08_water_tower -30 0.05 8 180 25
+09_church -12 0.05 -22 -40 10
+10_roofs -22 7.05 -10 -150 -15
+11_barn_corral 12 0.05 20 -165 8
+12_overview 0 15 -33 180 -32
+13_overview_south 0 15 33 0 -32

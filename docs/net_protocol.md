@@ -1,4 +1,4 @@
-# Network protocol (version 1)
+# Network protocol (version 2)
 
 UDP, one dedicated server (`server/`, D) and up to 16 Godot clients. Default port **27500**.
 
@@ -33,7 +33,7 @@ u8  kind
 
 | kind | name | direction | body |
 |---|---|---|---|
-| 1 | CONNECT | c -> s | `u16 version (=1)`, `str8 name`, `u8 color` . Resent every 250 ms until ACCEPT or REJECT. |
+| 1 | CONNECT | c -> s | `u16 version (=2; a different one gets REJECT)`, `str8 name`, `u8 color`, optional `u8 flags` (bit 0: a bot the server started) . Resent every 250 ms until ACCEPT or REJECT. |
 | 2 | ACCEPT | s -> c | `u8 your_id`, `u32 token`, `str8 level_name` (file stem, e.g. `arena_01`), `u32 level_hash` (FNV-1a 32 of the level file bytes), `str16 rules` (JSON object of tuning overrides, `{}` if none) |
 | 3 | REJECT | s -> c | `str8 reason` |
 | 4 | DATA | both | see below |
@@ -92,7 +92,7 @@ Every message starts with a `u8` type.
 | 36 | FIRE | `u8 shooter` + the client FIRE body |
 | 37 | GRENADE | `u8 thrower` + the client GRENADE body |
 | 38 | EXPLODE | `u8 thrower` + the client EXPLODE body |
-| 39 | MATCH | `u8 state (0 playing, 1 over)`, `u8 winner (255 none)`, `f32 seconds` (until restart when over) |
+| 39 | MATCH | `u8 state (0 playing, 1 over)`, `u8 winner (255 none)`, `f32 seconds` (until restart when over), `f32 round_left` (seconds left in the round while playing, 0 = no time limit), `str8 next` (the level after this round) |
 | 40 | SCORES | `u8 n`, `n x { u8 id, i16 frags, i16 deaths }` |
 | 41 | CHAT | `u8 from (255 server)`, `str8 text` |
 | 42 | HEALTH | `u8 id`, `f32 health` (pickups) |
@@ -101,6 +101,7 @@ Every message starts with a `u8` type.
 | 46 | BOLT_STUCK | `u8 shooter` + the client BOLT_STUCK body. The server keeps the newest 3 per player and sends them to players who join; a client drops a player's oldest stuck bolt when a 4th arrives, removes a player's bolts on LEAVE and all of them when a new match starts. |
 | 47 | NAME | `u8 id`, `str8 name` (someone changed their name; to everyone) |
 | 48 | SAW | `u8 shooter` + the client SAW body |
+| 49 | LEVEL | `str8 name`, `u32 hash` (map rotation: load `levels/<name>.level` now; the spawns, SCORES and ITEMS of the new round follow) |
 | 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
 
 Messages relayed to everyone (FIRE, GRENADE, EXPLODE, ROCKET, BOLT) are not sent back to their sender.
@@ -136,6 +137,13 @@ except the `camera.*` and `game.volume` keys), and reads these keys itself (defa
 - Death: frags +1 for the killer, -1 for suicides (no killer or killer == victim). The server sends KILL, then
   SPAWN `respawn_time` later at the spawn point farthest from living players (plus a little randomness).
 - Frag limit: MATCH over with the winner, 5 s later scores reset (SCORES), everyone respawns, items reset (ITEMS).
+- Rounds and map rotation (`--round-time`, several `--level`s): when the time is up (or the frag limit is
+  reached) MATCH over names the player with the most frags; 10 s later LEVEL switches everyone to the next
+  level, then scores reset, everyone respawns and items reset as above. Pickups are refused while the
+  round is over.
+- Bots (`--min-players`, `--bot-cmd`): while humans are connected the server starts bot clients (headless
+  game clients with `--net-bot`, JOIN flag bit 0) until there are min-players players, and drops the newest
+  bot when a human needs the place.
 - Pickups: the first PICKUP for an available item wins, ITEM goes to everyone; health items also add
   `health_amount` (up to max health) and send HEALTH. The item comes back after `pickup_respawn` /
   `health_respawn` (ITEM with by = 255). Clients only send PICKUP when they would actually take the item.

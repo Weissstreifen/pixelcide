@@ -1,5 +1,7 @@
 extends Node
-## Dev: `-- --level LEVEL --viewpoints DIR`: screenshots from the viewpoints below (movement_lab), then quit.
+## Dev: `-- --level LEVEL --viewpoints DIR`: screenshots from viewpoints, then quit. The viewpoints come from
+## `levels/<name>.views` next to the level (one per line: `name x y z yaw pitch`, # comments), else the
+## movement_lab list below.
 
 const VIEWS := [
 	["01_plaza", Vector3(0, 0.05, 14), 0.0, -5.0],
@@ -33,7 +35,15 @@ func _run() -> void:
 	g.restart()
 	Tuning.set_value("camera.third_person", false)
 	g.hud.visible = false
-	for v in VIEWS:
+	var views := VIEWS
+	var vf := g.level.file_path.get_basename() + ".views"
+	if FileAccess.file_exists(vf):
+		views = []
+		for line in FileAccess.get_file_as_string(vf).split("\n"):
+			var t := line.strip_edges().split(" ", false)
+			if t.size() >= 6 and not t[0].begins_with("#"):
+				views.append([t[0], Vector3(float(t[1]), float(t[2]), float(t[3])), float(t[4]), float(t[5])])
+	for v in views:
 		p.global_position = v[1]
 		p.velocity = Vector3.ZERO
 		p.yaw = deg_to_rad(v[2])
