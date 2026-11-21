@@ -240,9 +240,8 @@ func _process(delta: float) -> void:
 		_center_t -= delta
 		if _center_t <= 0.0:
 			_center.text = ""
-	if not f.alive:
-		_center.text = "Respawning..."
-		_center_t = 0.1
+	if not f.alive and _center_t <= 0.0:
+		_center.text = "Respawning..."   # a message (like why the connection failed) stays on top
 
 	# --- labels
 	_health.text = "+ %d" % int(ceil(f.health))

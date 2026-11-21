@@ -101,7 +101,7 @@ func _on_failed(reason: String) -> void:
 	print("[net] ", reason)
 	if "--net-bot" in OS.get_cmdline_user_args() and not "--net-shots" in OS.get_cmdline_user_args():
 		get_tree().quit()   # a bot the server started: done when the server lets it go
-	game.hud.message(reason + "  -  Esc for the menu", 30.0)
+	game.hud.message(reason + "  -  Esc for the menu", 1e9)
 	game.player.die(null, "void")
 
 
