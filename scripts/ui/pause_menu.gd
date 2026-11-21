@@ -7,6 +7,7 @@ var _title: Label
 
 
 var _switch: CheckBox
+var _xhair: CrosshairEditor
 
 
 func _ready() -> void:
@@ -60,6 +61,12 @@ func _ready() -> void:
 		_button(box, "Feel Studio (F1)", func() -> void:
 			visible = false
 			Game.instance.studio.visible = true)
+	_button(box, "Crosshair", func() -> void:
+		visible = false
+		_xhair.open())
+	_xhair = CrosshairEditor.new()
+	add_child(_xhair)
+	_xhair.closed.connect(open)
 	_button(box, "Leave to menu", _leave)
 	_button(box, "Quit", func() -> void: get_tree().quit())
 

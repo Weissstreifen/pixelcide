@@ -356,13 +356,8 @@ func _draw_cross() -> void:
 	else:
 		var fov := deg_to_rad(pc.camera.fov if pc else 90.0)
 		var spread := deg_to_rad(player.current_spread())
-		var gap := tan(spread) / tan(fov * 0.5) * vp.y * 0.5 + 4.0
-		var col := Color(1, 1, 1, 0.9)
-		var ln := 8.0
-		for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-			_cross.draw_line(c + d * gap, c + d * (gap + ln), Color.BLACK, 4.0)
-			_cross.draw_line(c + d * gap, c + d * (gap + ln), col, 2.0)
-		_cross.draw_rect(Rect2(c - Vector2(1, 1), Vector2(2, 2)), col)
+		var spread_px := tan(spread) / tan(fov * 0.5) * vp.y * 0.5
+		Crosshair.draw(_cross, c, spread_px)   # the player's own crosshair (Esc menu > Crosshair)
 	if player.is_reloading():
 		# reload bar under the crosshair: fills up while reloading (crossbow: after every shot)
 		# kept subtle: a thin, half transparent line
