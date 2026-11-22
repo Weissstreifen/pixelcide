@@ -59,6 +59,7 @@ var _upper_mat: ShaderMaterial
 var _flap_mat: ShaderMaterial
 
 var px := 0.11
+var vpx := 0.11   # drawn size of one pixel: px x char.visual_scale (the hit area too; collision stays at px)
 var flap_n := 4
 var duck_t := 0.0        # 0 standing .. 1 ducked (animated)
 var vis_offset := 0.0    # visual y compensation for air tucks (decays to 0)
@@ -124,13 +125,14 @@ func _make_mat() -> ShaderMaterial:
 ## Rebuild meshes from current tuning (pixel size / flap rows).
 func rebuild() -> void:
 	px = Tuning.f("char.pixel_size")
+	vpx = px * Tuning.f("char.visual_scale")
 	var cast := GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if Tuning.b("char.shadows") else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	upper.cast_shadow = cast
 	flap.cast_shadow = cast
 	flap_n = clampi(Tuning.i("char.flap_pixels"), 1, 8)
 	var upper_rows := H_PX - flap_n
-	upper.mesh = _quad(W_PX * px, 0.0, upper_rows * px)
-	flap.mesh = _quad(W_PX * px, -flap_n * px, 0.0)
+	upper.mesh = _quad(W_PX * vpx, 0.0, upper_rows * vpx)
+	flap.mesh = _quad(W_PX * vpx, -flap_n * vpx, 0.0)
 	_upper_mat.set_shader_parameter("row_start", 0.0)
 	_upper_mat.set_shader_parameter("row_count", float(upper_rows))
 	_flap_mat.set_shader_parameter("row_start", float(upper_rows))
@@ -165,11 +167,11 @@ func _place_held() -> void:
 		tex = (held.material_override as StandardMaterial3D).albedo_texture
 	var w := float(tex.get_width()) if tex else 16.0
 	var h := float(tex.get_height()) if tex else 8.0
-	var s := px * Tuning.f("char.held_weapon_scale")
+	var s := vpx * Tuning.f("char.held_weapon_scale")
 	(held.mesh as QuadMesh).size = Vector2(w * s, h * s)
 	# the hand: at the side of the body (the character's right = +X), about at row 9 of 16, a bit in front
 	var upper_rows := H_PX - flap_n
-	held.position = Vector3(W_PX * px * 0.25, (upper_rows - 9.0) * px, -0.03)
+	held.position = Vector3(W_PX * vpx * 0.25, (upper_rows - 9.0) * vpx, -0.03)
 
 
 func standing_height() -> float:
@@ -235,7 +237,7 @@ func compensate(dy: float) -> void:
 func apply_pose() -> void:
 	if upper == null:
 		return
-	var hinge := flap_height() * (1.0 - duck_t) + vis_offset + 0.01
+	var hinge := flap_n * vpx * (1.0 - duck_t) + vis_offset + 0.01   # the drawn legs reach the ground
 	upper.position = Vector3(0, hinge, 0)
 	flap_pivot.position = Vector3(0, hinge, 0)
 	var swing := sin(swing_phase) * deg_to_rad(Tuning.f("char.run_swing")) * swing_amount
@@ -256,10 +258,10 @@ func ray_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 	var best_d := max_dist
 	var upper_rows := H_PX - flap_n
 	var parts := [
-		[upper, 0, upper_rows, 0.0, upper_rows * px],
-		[flap, upper_rows, flap_n, -flap_n * px, 0.0],
+		[upper, 0, upper_rows, 0.0, upper_rows * vpx],
+		[flap, upper_rows, flap_n, -flap_n * vpx, 0.0],
 	]
-	var w := W_PX * px
+	var w := W_PX * vpx
 	for part in parts:
 		var mi: MeshInstance3D = part[0]
 		var xf := mi.global_transform

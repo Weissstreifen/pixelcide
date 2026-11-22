@@ -124,6 +124,7 @@ func _define_all() -> void:
 
 	# --- Character sprite
 	d("char.pixel_size", 0.11, 0.05, 0.25, 0.005, "World size of one sprite pixel. Character = 16px tall")
+	d("char.visual_scale", 1.3, 0.5, 2.5, 0.05, "Drawn size of the characters and their hit area (x pixel_size). Collision, eye height and the bots' nav stay at pixel_size")
 	d("char.flap_pixels", 4, 1, 8, 1, "How many bottom pixels of the leg tile flap forward when ducking")
 	d("char.flap_angle", 90.0, 0, 180, 1, "Flap angle when ducking (deg, forward)")
 	d("char.run_swing", 25.0, 0, 90, 1, "Leg flap swing while running (deg)")

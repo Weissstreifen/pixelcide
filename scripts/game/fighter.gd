@@ -130,7 +130,7 @@ func setup(p_name: String, p_team: int, front_sprite := "char_front", back_sprit
 
 
 func _on_tuning_changed(key: String) -> void:
-	if key in ["char.pixel_size", "char.flap_pixels", "char.shadows", "char.paper_collision", "char.body_depth", "char.held_weapon_scale"]:
+	if key in ["char.pixel_size", "char.visual_scale", "char.flap_pixels", "char.shadows", "char.paper_collision", "char.body_depth", "char.held_weapon_scale"]:
 		paper.rebuild()
 		_apply_shape()
 
