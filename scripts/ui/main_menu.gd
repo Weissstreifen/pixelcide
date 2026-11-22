@@ -22,6 +22,9 @@ func _ready() -> void:
 		if a == "--edit":
 			get_tree().change_scene_to_file.call_deferred("res://scenes/editor.tscn")
 			return
+		if a == "--sprites":
+			get_tree().change_scene_to_file.call_deferred("res://scenes/sprite_lab.tscn")
+			return
 		for s in SKIP_ARGS:
 			if a == s or a.begins_with(s + "="):
 				get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
@@ -156,6 +159,12 @@ func _ready() -> void:
 		get_tree().change_scene_to_file("res://scenes/editor.tscn"))
 	editor.size_flags_vertical = Control.SIZE_SHRINK_END
 	bottom.add_child(editor)
+	if OS.has_feature("editor") or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(Tiles.DIR)):
+		var lab := _button("Sprite lab", func() -> void:
+			_save()
+			get_tree().change_scene_to_file("res://scenes/sprite_lab.tscn"))
+		lab.size_flags_vertical = Control.SIZE_SHRINK_END
+		bottom.add_child(lab)
 	var quit := _button("Quit", func() -> void: get_tree().quit())
 	quit.size_flags_vertical = Control.SIZE_SHRINK_END
 	bottom.add_child(quit)

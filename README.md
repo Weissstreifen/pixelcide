@@ -225,6 +225,13 @@ and swaps in a changed sprite within half a second.
 Pixels of exactly `#29adff` in the character sprites become the player's color. Shadows are cast
 by the same pixels (`char.shadows`). Sounds are synthesized at startup (`scripts/sfx.gd`).
 
+**Sprite Lab** (`tools/sprite_lab.sh`, or Title screen > Sprite lab, or `godot --path . -- --sprites`):
+every PNG of `assets/sprites/` big on the left, and on the right in the game's 3D look (a turning character
+with each weapon in hand, the pickups and items, a block of every surface). Draw in Aseprite / GIMP / any
+editor and save (in Aseprite: export / "Save Copy As" PNG into `assets/sprites/`): the lab updates within half a
+second, new files get a card. The running game (from source, `godot --path .`) reloads sprites live the same
+way, so you can also keep a match open next to your editor. Exported builds can't (they have no PNG files).
+
 New sprites need `importer="image"` in their `.png.import` (copy one of the others): exported builds
 then read them straight from the pack instead of reading a texture back from the GPU.
 
