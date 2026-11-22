@@ -8,6 +8,32 @@ const DIR := "res://assets/models/"
 
 static var _cache := {}   # path -> [mtime, BBModel]
 
+## Overlapping faces in one plane (round shapes made of turned boxes: octagon rings, a square + the same
+## square turned 45 degrees) would z-fight. Instead of moving geometry, every cube gets a depth priority
+## (its index, 0..PRIORITIES-1, in UV2.x): its faces are drawn a hair closer in the depth buffer, so where two
+## faces share a plane the same one always wins. The nudge grows with distance like the depth buffer's steps
+## do: ~2.5 mm per level at 5 m, ~2 cm at 45 m (more than the depth buffer's step there). Collision is not touched.
+const PRIORITIES := 8
+const SHADER_CODE := """
+shader_type spatial;
+render_mode diffuse_burley, specular_disabled;
+uniform sampler2D albedo_tex : source_color, filter_nearest_mipmap;   // mipmaps: no shimmer far away
+uniform vec4 albedo : source_color = vec4(1.0);
+uniform float depth_nudge = 0.001;
+void vertex() {
+	POSITION = PROJECTION_MATRIX * (MODELVIEW_MATRIX * vec4(VERTEX, 1.0));
+	// a constant in clip z = a nudge in view depth proportional to the distance (with the near plane)
+	POSITION.z -= UV2.x * depth_nudge * 0.03;
+}
+void fragment() {
+	vec4 c = texture(albedo_tex, UV) * albedo;
+	if (c.a < 0.5) discard;
+	ALBEDO = c.rgb;
+	ROUGHNESS = 1.0;
+}
+"""
+static var _shader: Shader
+
 var path := ""
 var mesh: ArrayMesh
 var boxes: Array = []      # [Transform3D (model space, box centered), Vector3 size]
@@ -85,16 +111,17 @@ func _textures(json: Dictionary) -> Array:
 					break
 		var size := Vector2(float(t.get("uv_width", json.get("resolution", {}).get("width", 16))),
 			float(t.get("uv_height", json.get("resolution", {}).get("height", 16))))
-		var mat := StandardMaterial3D.new()
+		if _shader == null:
+			_shader = Shader.new()
+			_shader.code = SHADER_CODE
+		var mat := ShaderMaterial.new()
+		mat.shader = _shader
 		if img:
-			mat.albedo_texture = ImageTexture.create_from_image(img)
+			img.convert(Image.FORMAT_RGBA8)
+			img.generate_mipmaps()
+			mat.set_shader_parameter("albedo_tex", ImageTexture.create_from_image(img))
 		else:
-			mat.albedo_color = Color.MAGENTA
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		mat.alpha_scissor_threshold = 0.5
-		mat.roughness = 1.0
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+			mat.set_shader_parameter("albedo", Color.MAGENTA)
 		out.append({"mat": mat, "uv_size": size})
 	return out
 
@@ -149,11 +176,14 @@ const _FACES := {
 func _build(json: Dictionary) -> void:
 	var tex := _textures(json)
 	var gx := _group_xforms(json)
-	var per_tex := {}   # texture index -> [verts, normals, uvs]
+	var per_tex := {}   # texture index -> [verts, normals, uvs, uv2s (depth priority)]
+	var index := -1
 	var first := true
 	for e in json.get("elements", []):
 		if not e is Dictionary or str(e.get("type", "cube")) != "cube" or e.get("visibility", true) == false:
 			continue
+		index += 1
+		var prio := Vector2(float(index % PRIORITIES), 0.0)
 		var inflate := float(e.get("inflate", 0.0))
 		var a := (_v(e.get("from")) - Vector3.ONE * inflate) / 16.0
 		var b := (_v(e.get("to")) + Vector3.ONE * inflate) / 16.0
@@ -187,13 +217,14 @@ func _build(json: Dictionary) -> void:
 				pts.append(xf * Vector3(b.x if pick.x > 0 else a.x, b.y if pick.y > 0 else a.y, b.z if pick.z > 0 else a.z))
 			var n: Vector3 = (xf.basis * spec[0]).normalized()
 			if not per_tex.has(ti):
-				per_tex[ti] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array()]
+				per_tex[ti] = [PackedVector3Array(), PackedVector3Array(), PackedVector2Array(), PackedVector2Array()]
 			var buf: Array = per_tex[ti]
 			# corners 0 1 2 3 are clockwise seen from outside: triangles 0-1-2, 0-2-3
 			for k in [0, 1, 2, 0, 2, 3]:
 				buf[0].append(pts[k])
 				buf[1].append(n)
 				buf[2].append(uvs[k])
+				buf[3].append(prio)
 	if per_tex.is_empty():
 		return
 	mesh = ArrayMesh.new()
@@ -204,6 +235,7 @@ func _build(json: Dictionary) -> void:
 		arr[Mesh.ARRAY_VERTEX] = buf[0]
 		arr[Mesh.ARRAY_NORMAL] = buf[1]
 		arr[Mesh.ARRAY_TEX_UV] = buf[2]
+		arr[Mesh.ARRAY_TEX_UV2] = buf[3]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		if ti < tex.size():
 			mesh.surface_set_material(mesh.get_surface_count() - 1, tex[ti].mat)

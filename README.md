@@ -104,9 +104,10 @@ It works like Tiled with layers – build a slice, go one layer up, build the ne
   wheel zooms. "Cut away everything above" shows the level like a 3D print in progress.
 - **Objects**: spawns, pickups, jump pads, dummies, signs, waypoints and **Blockbench models** – save a
   `.bbmodel` in `assets/models/` and it shows up in the list (and reloads when Blockbench saves it).
-  Cubes of a model are solid unless the model is set to ghost. Flickering stripes (z-fighting) come
-  from cubes whose tops share a plane and overlap (e.g. a square + the same square turned 45°):
-  `tools/bb_zfight.py assets/models/<model>.bbmodel` moves such faces apart by a few millimeters.
+  Cubes of a model are solid unless the model is set to ghost. Faces of different cubes that share a
+  plane and overlap (a square + the same square turned 45°, octagon rings of turned boxes) don't
+  flicker: every cube has a small depth priority (its index in the model, 8 levels), so the same face
+  always wins. Nothing to do in Blockbench. (`tools/bb_zfight.py` can still move faces apart in the file.)
 - **Building with Blockbench parts**: model houses, towers, bridges ... in Blockbench and assemble
   them in the editor's objects tool (O): click selects (Shift+click adds), drag moves all selected
   parts together (0.5 m steps, Alt 0.1 m), arrows nudge, Shift+PgUp/PgDn move them a layer up /
