@@ -39,16 +39,16 @@ func _ready() -> void:
 
 	var title := Label.new()
 	title.text = "FEEL STUDIO"
-	title.add_theme_font_size_override("font_size", 22)
-	title.add_theme_color_override("font_color", Color("ffa300"))
+	title.add_theme_font_size_override("font_size", 27)
+	UiStyle.style_heading(title, UiStyle.FONT_H2)
 	v.add_child(title)
 	var help := Label.new()
 	help.text = "Click the game to test, Esc to come back. F1 closes."
-	help.add_theme_font_size_override("font_size", 12)
-	help.modulate = Color(1, 1, 1, 0.6)
+	help.theme_type_variation = "Caption"
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(help)
 
-	var row1 := HBoxContainer.new()
+	var row1 := HFlowContainer.new()   # wraps when the buttons don't fit in one row
 	v.add_child(row1)
 	_button(row1, "Save", _on_save, "Write changed values to data/tuning.json (committable)")
 	_button(row1, "Revert", _on_revert, "Reload the saved values")
@@ -75,7 +75,7 @@ func _ready() -> void:
 	v.add_child(_filter)
 
 	_status = Label.new()
-	_status.add_theme_font_size_override("font_size", 12)
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.modulate = Color("00e436")
 	v.add_child(_status)
 

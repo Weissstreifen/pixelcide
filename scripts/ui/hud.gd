@@ -23,7 +23,10 @@ var _round_end_ms := -1        # Time.get_ticks_msec() when the round ends (-1 =
 var _banner_end_ms := 0
 var _banner_text := ""
 var _feed: VBoxContainer
-var _score: RichTextLabel
+var _score: CenterContainer
+var _score_rows: VBoxContainer
+var _score_sig := ""                       # what the rows show (rebuilt only when it changes)
+const SCORE_COLS := [340, 110, 120, 120]   # name, frags, deaths, streak (px)
 var _vignette: ColorRect
 var _hint: Label
 
@@ -78,20 +81,18 @@ func _ready() -> void:
 	root.add_child(_cross)
 	_pop_root = root
 
-	_health = _label(root, 40, Control.PRESET_BOTTOM_LEFT, Vector2(24, -70))
-	_nades = _label(root, 22, Control.PRESET_BOTTOM_LEFT, Vector2(24, -110))
-	_ammo = _label(root, 40, Control.PRESET_BOTTOM_RIGHT, Vector2(-260, -70))
-	_weapon = _label(root, 22, Control.PRESET_BOTTOM_RIGHT, Vector2(-260, -110))
+	_health = _label(root, 45, Control.PRESET_BOTTOM_LEFT, Vector2(24, -130))
+	_nades = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(24, -160))
+	_ammo = _label(root, 45, Control.PRESET_BOTTOM_RIGHT, Vector2(-260, -130))
+	_weapon = _label(root, 18, Control.PRESET_BOTTOM_RIGHT, Vector2(-260, -160))
 	_frags = _label(root, 22, Control.PRESET_TOP_LEFT, Vector2(24, 16))
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
-	_hint = _label(root, 14, Control.PRESET_BOTTOM_LEFT, Vector2(24, -30))
+	_hint = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(24, -64))
 	_hint.modulate = Color(1, 1, 1, 0.6)
-	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 debug   F3 3rd person   Tab scores   Q/E quick turn   G grenade (hold = cook)   RMB zoom   Esc release mouse"
+	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 debug   F3 3rd person   Tab scores\nQ/E quick turn   G grenade (hold = cook)   RMB zoom   Esc menu"
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
-	_center.add_theme_font_size_override("font_size", 32)
-	_center.add_theme_constant_override("outline_size", 8)
-	_center.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(_center, 32)
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_center.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_center.position.y += 80
@@ -101,9 +102,7 @@ func _ready() -> void:
 	_timer.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_timer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_timer.position.y = 12
-	_timer.add_theme_font_size_override("font_size", 28)
-	_timer.add_theme_constant_override("outline_size", 8)
-	_timer.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(_timer, 28)
 	_timer.visible = false
 	root.add_child(_timer)
 	_banner = RichTextLabel.new()
@@ -114,10 +113,7 @@ func _ready() -> void:
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_banner.custom_minimum_size = Vector2(900, 0)
 	_banner.position = Vector2(-450, 70)
-	_banner.add_theme_font_size_override("normal_font_size", 30)
-	_banner.add_theme_font_size_override("bold_font_size", 30)
-	_banner.add_theme_constant_override("outline_size", 8)
-	_banner.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(_banner, 30)
 	_banner.visible = false
 	root.add_child(_banner)
 	_feed = VBoxContainer.new()
@@ -126,28 +122,70 @@ func _ready() -> void:
 	_feed.custom_minimum_size = Vector2(360, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_feed)
-	_score = RichTextLabel.new()
-	_score.bbcode_enabled = true
-	_score.fit_content = true
-	_score.scroll_active = false
+	# scoreboard (Tab): a framed panel in the middle, one row per player, yours highlighted
+	_score = CenterContainer.new()
+	_score.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_score.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_score.set_anchors_preset(Control.PRESET_CENTER)
-	_score.position = Vector2(-310, -200)
-	_score.custom_minimum_size = Vector2(620, 0)
-	_score.add_theme_font_size_override("normal_font_size", 20)
-	_score.add_theme_constant_override("outline_size", 6)
-	_score.add_theme_color_override("font_outline_color", Color.BLACK)
 	root.add_child(_score)
+	var sp := UiStyle.panel(12)
+	sp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score.add_child(sp)
+	_score_rows = VBoxContainer.new()
+	_score_rows.add_theme_constant_override("separation", 2)
+	sp.add_child(_score_rows)
 	_score.visible = false
+
+
+## The scoreboard rows: a header, then one row per player; your own row sits on panel-hi with an amber mark.
+func _build_scores(data: Array) -> void:
+	for c in _score_rows.get_children():
+		c.free()
+	_score_rows.add_child(_score_row(["NAME", "FRAGS", "DEATHS", "STREAK"], false, true))
+	for d: Array in data:
+		_score_rows.add_child(_score_row(d.slice(0, 4), d[4], false))
+
+
+func _score_row(cells: Array, mine: bool, header: bool) -> Control:
+	var row := PanelContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = UiStyle.PANEL_HI if mine else Color.TRANSPARENT
+	sb.anti_aliasing = false
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	if mine:
+		sb.border_width_left = UiStyle.PX * 2   # the amber mark in front of your row
+		sb.border_color = UiStyle.ACCENT
+	row.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 0)
+	row.add_child(h)
+	for k in cells.size():
+		var l := RichTextLabel.new()
+		l.bbcode_enabled = true
+		l.fit_content = true
+		l.scroll_active = false
+		l.autowrap_mode = TextServer.AUTOWRAP_OFF
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.custom_minimum_size = Vector2(SCORE_COLS[k], 0)
+		UiStyle.text(l, 18)
+		var txt: String = cells[k] if k == 0 and not header else PlayerName.esc(str(cells[k]))
+		if header:
+			txt = "[color=#%s]%s[/color]" % [UiStyle.ACCENT.to_html(false), txt]
+		elif k == 3 and txt != "":
+			txt = "[color=#%s]%s[/color]" % [UiStyle.S[5].to_html(false), txt]   # streak in orange
+		l.text = txt if k == 0 else "[right]%s[/right]" % txt
+		h.add_child(l)
+	return row
 
 
 func _label(parent: Control, size: int, preset: int, offset: Vector2) -> Label:
 	var l := Label.new()
 	l.set_anchors_preset(preset)
 	l.position += offset
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(l, size)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
@@ -182,10 +220,7 @@ func feed(text: String) -> void:
 	l.push_paragraph(HORIZONTAL_ALIGNMENT_RIGHT)
 	PlayerName.append_rich(l, text, 24)
 	l.pop()
-	l.add_theme_font_size_override("normal_font_size", 18)
-	l.add_theme_font_size_override("bold_font_size", 18)
-	l.add_theme_constant_override("outline_size", 6)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(l, 18)
 	_feed.add_child(l)
 	if Game.instance and Game.instance.console:
 		Game.instance.console.add_line(text)
@@ -212,12 +247,12 @@ func show_round_end(winner_bb: String, frags: int, next_title: String, seconds: 
 	_round_end_ms = -1
 	_banner_end_ms = Time.get_ticks_msec() + int(seconds * 1000.0)
 	if winner_bb == "":
-		_banner_text = "[center][font_size=26][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=46]Nobody scored[/font_size]"
+		_banner_text = "[center][font_size=27][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=45]Nobody scored[/font_size]"
 	else:
-		_banner_text = "[center][font_size=26][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=46]%s[/font_size]\nwins the round with %d frag%s" % [
+		_banner_text = "[center][font_size=27][color=#ffec27]ROUND OVER[/color][/font_size]\n[font_size=45]%s[/font_size]\nwins the round with %d frag%s" % [
 			winner_bb, frags, "" if frags == 1 else "s"]
 	if next_title != "":
-		_banner_text += "\n[font_size=22][color=#c2c3c7]Next map: [color=#ffffff]%s[/color] in {s} s[/color][/font_size]" % next_title
+		_banner_text += "\n[font_size=18][color=#c2c3c7]Next map: [color=#ffffff]%s[/color] in {s} s[/color][/font_size]" % next_title
 	_banner_text += "[/center]"
 	_banner.visible = true
 
@@ -235,9 +270,7 @@ func callout(text: String, color: Color) -> void:
 		return
 	var l := Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", 46)
-	l.add_theme_constant_override("outline_size", 12)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(l, 46)
 	l.add_theme_color_override("font_color", color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -260,9 +293,7 @@ func score_popup(points: int) -> void:
 		return
 	var l := Label.new()
 	l.text = ("+%d" if points > 0 else "%d") % points
-	l.add_theme_font_size_override("font_size", 44)
-	l.add_theme_constant_override("outline_size", 10)
-	l.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(l, 44)
 	l.add_theme_color_override("font_color", Color("00e436") if points > 0 else Color("ff004d"))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pop_root.add_child(l)
@@ -336,14 +367,15 @@ func _process(delta: float) -> void:
 	if _score.visible:
 		var rows: Array = Game.instance.fighters.filter(func(x: Variant) -> bool: return is_instance_valid(x) and not x.is_dummy)
 		rows.sort_custom(func(a: Fighter, b: Fighter) -> bool: return a.frags > b.frags)
-		var t := "[table=4][cell][color=#ffec27]NAME[/color]      [/cell][cell][color=#ffec27]FRAGS  [/color][/cell][cell][color=#ffec27]DEATHS  [/color][/cell][cell][color=#ffec27]STREAK[/color][/cell]"
 		var ann: Announcer = Game.instance.announcer
+		var data := []
 		for r: Fighter in rows:
-			# the kill streak (kills since the last death), from 3 on
-			var st := ann.streak(r) if ann else 0
-			var st_txt := ("[color=#ffa300]%d[/color]" % st) if st >= 3 else ""
-			t += "[cell]%s      [/cell][cell]%d[/cell][cell]%d[/cell][cell]%s[/cell]" % [r.display_name, r.frags, r.deaths, st_txt]
-		_score.text = t + "[/table]"
+			var st := ann.streak(r) if ann else 0   # kills since the last death, shown from 3 on
+			data.append([r.display_name, str(r.frags), str(r.deaths), str(st) if st >= 3 else "", r == player])
+		var sig := str(data)
+		if sig != _score_sig:
+			_score_sig = sig
+			_build_scores(data)
 
 	# --- viewmodel
 	_kick_vel += (-_kick * 250.0 - _kick_vel * 22.0) * delta

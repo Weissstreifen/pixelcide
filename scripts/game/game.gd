@@ -387,9 +387,10 @@ func _on_dummy_damaged(amount: float, _attacker: Fighter, dummy: Fighter) -> voi
 	l.text = str(int(round(amount)))
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
-	l.font_size = 64
+	l.font_size = 63            # Monocraft: whole pixels at multiples of 9
 	l.pixel_size = 0.006
-	l.outline_size = 10
+	l.outline_size = 14
+	l.outline_modulate = UiStyle.OUTLINE
 	l.modulate = Color("ffec27") if amount >= 30.0 else Color.WHITE
 	add_child(l)
 	l.global_position = dummy.center() + Vector3(_rng.randf_range(-0.4, 0.4), 1.0, 0)

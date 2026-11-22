@@ -40,8 +40,8 @@ func _ready() -> void:
 	_log.scroll_following = true
 	_log.selection_enabled = true
 	_log.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_log.add_theme_font_size_override("normal_font_size", 16)
-	_log.add_theme_font_size_override("bold_font_size", 16)
+	_log.add_theme_font_size_override("normal_font_size", 18)
+	_log.add_theme_font_size_override("bold_font_size", 18)
 	v.add_child(_log)
 	var row := HBoxContainer.new()
 	v.add_child(row)

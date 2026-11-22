@@ -47,6 +47,30 @@ static func style_heading(l: Label, size := FONT_H1, color := ACCENT) -> void:
 	l.add_theme_constant_override("shadow_outline_size", fpx * 2)
 
 
+## Text over the game (HUD, kill feed, callouts, replay titles): Monocraft at `size` (snapped to a multiple of 9,
+## where its pixels are whole), the dark outline (1 font pixel) and the hard shadow (1 font pixel right and down).
+## Works for Label and RichTextLabel.
+static func text(c: Control, size: int) -> void:
+	size = snap_size(size)
+	var fpx := size / 9
+	if c is RichTextLabel:
+		for k in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+			c.add_theme_font_size_override(k, size)
+	else:
+		c.add_theme_font_size_override("font_size", size)
+	c.add_theme_constant_override("outline_size", fpx * 2)
+	c.add_theme_color_override("font_outline_color", OUTLINE)
+	c.add_theme_color_override("font_shadow_color", SHADOW)
+	c.add_theme_constant_override("shadow_offset_x", fpx)
+	c.add_theme_constant_override("shadow_offset_y", fpx)
+	c.add_theme_constant_override("shadow_outline_size", fpx * 2)
+
+
+## The nearest Monocraft size with whole pixels (a multiple of 9, at least 18).
+static func snap_size(size: int) -> int:
+	return maxi(18, int(round(size / 9.0)) * 9)
+
+
 ## "PAPER ARENA" in all eight colors, one per letter (the .rainbow title of the style guide).
 static func rainbow(text: String, size := FONT_TITLE) -> HBoxContainer:
 	var row := HBoxContainer.new()

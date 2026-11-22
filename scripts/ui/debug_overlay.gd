@@ -14,9 +14,7 @@ func _ready() -> void:
 	visible = false
 	_label = Label.new()
 	_label.position = Vector2(24, 90)
-	_label.add_theme_font_size_override("font_size", 15)
-	_label.add_theme_constant_override("outline_size", 5)
-	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	UiStyle.text(_label, 15)
 	_label.add_theme_color_override("font_color", Color("c2ffb0"))
 	add_child(_label)
 
