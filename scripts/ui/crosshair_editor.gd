@@ -26,7 +26,7 @@ func _ready() -> void:
 	row.add_child(form)
 	var title := Label.new()
 	title.text = "Crosshair"
-	title.add_theme_font_size_override("font_size", 22)
+	UiStyle.style_heading(title, UiStyle.FONT_H2)
 	form.add_child(title)
 
 	var style := OptionButton.new()
@@ -40,7 +40,7 @@ func _ready() -> void:
 
 	var col := ColorPickerButton.new()
 	col.color = Crosshair.color
-	col.custom_minimum_size = Vector2(120, 28)
+	col.custom_minimum_size = Vector2(120, 40)
 	col.color_changed.connect(func(c: Color) -> void:
 		Crosshair.color = c
 		_changed())

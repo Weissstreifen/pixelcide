@@ -1,0 +1,20 @@
+{
+  "bg": "#34302f",
+  "panel": "#292524",
+  "panel-hi": "#433d3b",
+  "panel-lo": "#1f1c1b",
+  "grid": "#4a4341",
+  "ink": "#f4f4f8",
+  "dim": "#bdb3aa",
+  "outline": "#1a1514",
+  "shadow": "#0e0b0a",
+  "highlight": "#ffd23f",
+  "s1": "#ff4d6d",
+  "s2": "#ffb627",
+  "s3": "#3ddc84",
+  "s4": "#2fb8ff",
+  "s5": "#a66cff",
+  "s6": "#ff7b29",
+  "s7": "#29e0d0",
+  "s8": "#ff5ec4"
+}

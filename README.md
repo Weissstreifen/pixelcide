@@ -225,6 +225,30 @@ and swaps in a changed sprite within half a second.
 Pixels of exactly `#29adff` in the character sprites become the player's color. Shadows are cast
 by the same pixels (`char.shadows`). Sounds are synthesized at startup (`scripts/sfx.gd`).
 
+New sprites need `importer="image"` in their `.png.import` (copy one of the others): exported builds
+then read them straight from the pack instead of reading a texture back from the GPU.
+
+## UI look
+
+Menus follow the Weißstreifen look (`../weissstreifen_design`, see its `STYLE_GUIDE.md`): flat warm
+charcoal canvas `#34302f`, the eight vibrant colors as flat accents (amber `#ffb627` for the main
+buttons), Monocraft with Victor Mono as fallback, and 9-slice frames with a 1 art px dark outline
+(open corners) and a hard drop shadow; buttons press into their shadow.
+
+| Path | What |
+|---|---|
+| `assets/ui/*.png` | the 9-slice frames, made by `tools/make_ui.py` (3 px per art pixel). Redraw them freely; keep the size and the margins (2 art px left / top, 3 right / bottom) |
+| `assets/ui/theme.tres` | the Godot theme (project setting `gui/theme/custom`), applies to every Control. Made by `scripts/dev/make_theme.gd`; edit it in the Godot editor from here on (running the script again overwrites it) |
+| `assets/ui/logo.png`, `palette.json` | copied from the design repo |
+| `assets/fonts/` | Monocraft (pixel font, crisp at sizes that are multiples of 9) and Victor Mono, with their OFL licenses |
+| `scripts/ui/ui_style.gd` | `UiStyle`: the palette, font sizes and helpers (headings with outline + shadow, the rainbow title, panels, captions) |
+| `scripts/ui/main_menu.gd` | the title screen |
+
+Theme variations: `AccentButton` (amber, dark text), `Caption` (dim label), `Heading`.
+Screenshots: `godot --path . --script res://scripts/dev/menu_shot.gd -- --out DIR` (title screen) and
+`godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/ui_shot.gd --out DIR`
+(HUD, Esc menu, options, crosshair editor, Feel Studio).
+
 ## Code map
 
 | Path | What |

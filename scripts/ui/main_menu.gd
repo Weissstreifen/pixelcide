@@ -13,6 +13,8 @@ var _status: Label
 var _color := 0
 var _swatches: Array[Button] = []
 var _levels: PackedStringArray = []
+var _title: HBoxContainer
+var _bob_t := 0.0
 
 
 func _ready() -> void:
@@ -26,72 +28,88 @@ func _ready() -> void:
 				return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = Color("1d2b53")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size = Vector2(460, 0)
-	box.add_theme_constant_override("separation", 12)
-	center.add_child(box)
-
-	var title := Label.new()
-	title.text = "PAPER ARENA"
-	title.add_theme_font_size_override("font_size", 56)
-	title.add_theme_color_override("font_color", Color("ffec27"))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	var sub := Label.new()
-	sub.text = "no side view - look away to dodge"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", Color("c2c3c7"))
-	box.add_child(sub)
-
+	add_child(UiStyle.canvas())
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
-	box.add_child(_caption("Name"))
+
+	var page := VBoxContainer.new()
+	page.set_anchors_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 0)
+	add_child(page)
+	var top_gap := Control.new()
+	top_gap.custom_minimum_size = Vector2(0, 48)
+	page.add_child(top_gap)
+
+	# title: PAPER ARENA in the eight colors, the letters bob in steps
+	_title = UiStyle.rainbow("PAPER ARENA")
+	page.add_child(_title)
+	var title_gap := Control.new()
+	title_gap.custom_minimum_size = Vector2(0, 12)
+	page.add_child(title_gap)
+	var sub := UiStyle.caption("no side view - look away to dodge")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	page.add_child(sub)
+
+	var mid := CenterContainer.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(mid)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 36)
+	mid.add_child(cols)
+
+	# left: the player
+	var left := UiStyle.panel()
+	left.custom_minimum_size = Vector2(460, 0)
+	cols.add_child(left)
+	var lbox := VBoxContainer.new()
+	lbox.add_theme_constant_override("separation", 10)
+	left.add_child(lbox)
+	lbox.add_child(UiStyle.heading("PLAYER", UiStyle.FONT_H2, UiStyle.S[3]))
+	lbox.add_child(UiStyle.caption("Name"))
 	_name = LineEdit.new()
 	_name.text = cfg.get_value("player", "name", "Player")
 	_name.max_length = 200
-	_name.placeholder_text = "[color=#29adff]Name[/color]  or  [rainbow]Name[/rainbow]"
-	box.add_child(_name)
+	_name.placeholder_text = "Name"
+	lbox.add_child(_name)
 	var preview := RichTextLabel.new()
 	preview.bbcode_enabled = true
 	preview.fit_content = true
 	preview.scroll_active = false
-	preview.add_theme_font_size_override("normal_font_size", 22)
-	preview.add_theme_font_size_override("bold_font_size", 22)
-	box.add_child(preview)
+	preview.add_theme_font_size_override("normal_font_size", 27)
+	preview.add_theme_font_size_override("bold_font_size", 27)
+	preview.add_theme_constant_override("outline_size", 6)
+	preview.add_theme_color_override("font_outline_color", UiStyle.OUTLINE)
+	lbox.add_child(preview)
 	var upd := func(t: String) -> void: preview.text = PlayerName.clean(t)
 	_name.text_changed.connect(upd)
 	upd.call(_name.text)
-	var hint := Label.new()
-	hint.text = "BBCode: [color=#ff004d]..[/color]  [rainbow]..[/rainbow]  [wave]..[/wave]  [b] [i]"
-	hint.add_theme_font_size_override("font_size", 12)
-	hint.add_theme_color_override("font_color", Color("83769c"))
-	box.add_child(hint)
-	box.add_child(_caption("Color"))
-	var row := HBoxContainer.new()
-	box.add_child(row)
+	var hint := UiStyle.caption("[color=#ff4d6d]..[/color]  [rainbow]..[/rainbow]  [wave]..[/wave]")
+	lbox.add_child(hint)
+	lbox.add_child(UiStyle.caption("Color"))
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	lbox.add_child(grid)
 	_color = int(cfg.get_value("player", "color", 0))
 	for k in Tiles.TEAM_COLORS.size():
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(34, 34)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Tiles.TEAM_COLORS[k]
-		b.add_theme_stylebox_override("normal", sb)
-		b.add_theme_stylebox_override("hover", sb)
-		b.add_theme_stylebox_override("pressed", sb)
+		b.custom_minimum_size = Vector2(48, 36)
+		b.focus_mode = Control.FOCUS_NONE
 		b.pressed.connect(_pick_color.bind(k))
-		row.add_child(b)
+		grid.add_child(b)
 		_swatches.append(b)
 	_pick_color(_color)
 
-	box.add_child(HSeparator.new())
-	box.add_child(_caption("Offline against bots"))
+	# right: play
+	var right := UiStyle.panel()
+	right.custom_minimum_size = Vector2(460, 0)
+	cols.add_child(right)
+	var rbox := VBoxContainer.new()
+	rbox.add_theme_constant_override("separation", 10)
+	right.add_child(rbox)
+	rbox.add_child(UiStyle.heading("PLAY", UiStyle.FONT_H2, UiStyle.S[2]))
+	rbox.add_child(UiStyle.caption("Offline against bots"))
 	_level = OptionButton.new()
 	for f in DirAccess.get_files_at("res://levels"):
 		if f.ends_with(".level"):
@@ -99,37 +117,69 @@ func _ready() -> void:
 			_level.add_item(f.get_basename())
 	var last_level: String = cfg.get_value("offline", "level", "res://levels/arena_01.level")
 	_level.select(maxi(0, _levels.find(last_level)))
-	box.add_child(_level)
-	box.add_child(_button("Play offline", _play_offline))
-
-	box.add_child(HSeparator.new())
-	box.add_child(_caption("Online"))
+	rbox.add_child(_level)
+	rbox.add_child(_button("Play offline", _play_offline, true))
+	rbox.add_child(HSeparator.new())
+	rbox.add_child(UiStyle.caption("Online"))
 	_address = LineEdit.new()
 	_address.text = cfg.get_value("online", "address", "127.0.0.1:27500")
 	_address.placeholder_text = "host:port"
-	box.add_child(_address)
-	box.add_child(_button("Join server", _join))
+	rbox.add_child(_address)
+	rbox.add_child(_button("Join server", _join, true))
 	_status = Label.new()
-	_status.add_theme_color_override("font_color", Color("ff77a8"))
-	box.add_child(_status)
-	box.add_child(HSeparator.new())
-	box.add_child(_button("Level editor", func() -> void:
+	_status.add_theme_color_override("font_color", UiStyle.S[0])
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rbox.add_child(_status)
+
+	# bottom: editor, quit; the Weissstreifen mark
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 18)
+	var bottom_margin := MarginContainer.new()
+	for side in ["left", "right", "bottom"]:
+		bottom_margin.add_theme_constant_override("margin_" + side, 30)
+	bottom_margin.add_child(bottom)
+	page.add_child(bottom_margin)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	logo.custom_minimum_size = Vector2(102, 102)   # x1; the logo is 102 x 102
+	bottom.add_child(logo)
+	var by := UiStyle.caption("weissstreifen")
+	by.size_flags_vertical = Control.SIZE_SHRINK_END
+	bottom.add_child(by)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(spacer)
+	var editor := _button("Level editor", func() -> void:
 		_save()
-		get_tree().change_scene_to_file("res://scenes/editor.tscn")))
-	box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+		get_tree().change_scene_to_file("res://scenes/editor.tscn"))
+	editor.size_flags_vertical = Control.SIZE_SHRINK_END
+	bottom.add_child(editor)
+	var quit := _button("Quit", func() -> void: get_tree().quit())
+	quit.size_flags_vertical = Control.SIZE_SHRINK_END
+	bottom.add_child(quit)
 
 
-func _caption(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_color_override("font_color", Color("83769c"))
-	return l
+## The title letters bob one art pixel up and down, in steps (stepped motion, like sprites).
+func _process(delta: float) -> void:
+	if _title == null:
+		return
+	_bob_t += delta
+	var step := floorf(_bob_t / 0.15)
+	var k := 0
+	for l: Control in _title.get_children():
+		var y := roundf(sin(step * 0.5 + k * 0.7)) * UiStyle.PX
+		l.position.y = y
+		k += 1
 
 
-func _button(text: String, cb: Callable) -> Button:
+func _button(text: String, cb: Callable, accent := false) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(0, 40)
+	b.custom_minimum_size = Vector2(180, 0)
+	if accent:
+		b.theme_type_variation = "AccentButton"
 	b.pressed.connect(cb)
 	return b
 
@@ -137,7 +187,14 @@ func _button(text: String, cb: Callable) -> Button:
 func _pick_color(k: int) -> void:
 	_color = k
 	for i in _swatches.size():
-		_swatches[i].text = "X" if i == k else ""
+		# a flat swatch with the dark outline; the picked one has the highlight frame
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Tiles.TEAM_COLORS[i]
+		sb.set_border_width_all(UiStyle.PX * (2 if i == k else 1))
+		sb.border_color = UiStyle.HIGHLIGHT if i == k else UiStyle.OUTLINE
+		sb.anti_aliasing = false
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			_swatches[i].add_theme_stylebox_override(st, sb)
 
 
 func _save() -> void:

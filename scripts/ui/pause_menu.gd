@@ -25,7 +25,9 @@ func _ready() -> void:
 	_panel.add_child(pages)
 	_title = Label.new()
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	UiStyle.style_heading(_title, UiStyle.FONT_H2)
 	pages.add_child(_title)
+	pages.add_theme_constant_override("separation", 12)
 
 	# main page: Resume, Options, Leave to menu, Quit
 	_main = VBoxContainer.new()
