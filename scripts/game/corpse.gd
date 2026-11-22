@@ -47,6 +47,8 @@ func _setup(victim: Fighter, dir: Vector3) -> void:
 	_swing.add_child(paper)
 	paper.setup(victim.paper.front_sprite, victim.paper.back_sprite, victim.paper.swaps)
 	paper.set_held_weapon("")
+	paper.dead = true   # the dead frame of the sheet
+	paper.apply_pose()
 	_chest = paper.standing_height() * 0.6
 	_from = victim.global_position + Vector3.UP * _chest
 	# facing the shooter (front against the flight), like the fighter was hit

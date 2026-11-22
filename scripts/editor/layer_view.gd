@@ -160,7 +160,7 @@ func _draw_objects(d: LevelData) -> void:
 		match o.kind:
 			"spawn", "dummy":
 				var tex := Tiles.texture("char_front", Tiles.team_swap(0 if o.kind == "spawn" else 8))
-				draw_texture_rect(tex, Rect2(sp - Vector2(s * 0.25, s * 0.5), Vector2(s * 0.5, s)), false)
+				draw_texture_rect_region(tex, Rect2(sp - Vector2(s * 0.25, s * 0.5), Vector2(s * 0.5, s)), Rect2(0, 0, 8, 16))
 				var dir := Vector2(-sin(deg_to_rad(o.yaw)), -cos(deg_to_rad(o.yaw)))
 				draw_line(sp, sp + dir * s * 0.7, Color("ffec27"), 2.0)
 			"pickup":

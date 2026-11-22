@@ -249,6 +249,8 @@ func preview_objects() -> void:
 				spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				spr.centered = false
 				spr.offset = Vector2(-4, 0)
+				spr.region_enabled = true
+				spr.region_rect = Rect2(0, 0, 8, 16)   # the standing frame of the sheet
 				spr.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 				spr.position = o.pos
 				spr.rotation.y = deg_to_rad(o.yaw)

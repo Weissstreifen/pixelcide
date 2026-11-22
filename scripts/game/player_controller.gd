@@ -238,9 +238,10 @@ func _update_legs(f: Fighter, third: bool) -> void:
 	var verts := PackedVector3Array([
 		chest - hw, chest + hw, hip + hw, chest - hw, hip + hw, hip - hw,      # torso: sprite rows 4..8
 		hip - hw, hip + hw, feet + hw, hip - hw, feet + hw, feet - hw])        # legs: rows 8..16
+	var fu := 1.0 / maxf(1.0, f.paper.frames)   # the standing frame of the sheet
 	var uvs := PackedVector2Array([
-		Vector2(0, 0.25), Vector2(1, 0.25), Vector2(1, 0.5), Vector2(0, 0.25), Vector2(1, 0.5), Vector2(0, 0.5),
-		Vector2(0, 0.5), Vector2(1, 0.5), Vector2(1, 1), Vector2(0, 0.5), Vector2(1, 1), Vector2(0, 1)])
+		Vector2(0, 0.25), Vector2(fu, 0.25), Vector2(fu, 0.5), Vector2(0, 0.25), Vector2(fu, 0.5), Vector2(0, 0.5),
+		Vector2(0, 0.5), Vector2(fu, 0.5), Vector2(fu, 1), Vector2(0, 0.5), Vector2(fu, 1), Vector2(0, 1)])
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts

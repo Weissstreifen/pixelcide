@@ -7,7 +7,8 @@ extends Node3D
 ##
 ## Hit detection (ray_hit) uses the exact same planes + pixel alpha as the renderer, and so does the
 ## shadow: the planes cast shadows through the same pixel test (edge-on to the sun = no shadow).
-## The sprites are assets/sprites/char_front.png and char_back.png (8x16), reloaded when they change.
+## The sprites are assets/sprites/char_front.png and char_back.png (sheets of 8x16 frames, see FRAME_*), reloaded
+## when they change.
 
 const W_PX := 8
 const H_PX := 16
@@ -21,6 +22,7 @@ uniform sampler2D back_tex : filter_nearest;
 uniform float row_start = 0.0;
 uniform float row_count = 16.0;
 uniform float flash = 0.0;
+uniform int frame = 0;   // which 8 px column of the sheet
 uniform vec4 tint : source_color = vec4(1.0);
 varying float side;
 void vertex() {
@@ -34,7 +36,7 @@ void vertex() {
 void fragment() {
 	bool front = side > 0.0;
 	float u = front ? UV.x : 1.0 - UV.x;
-	ivec2 px = ivec2(clamp(int(floor(u * 8.0)), 0, 7), clamp(int(floor(row_start + UV.y * row_count)), 0, 15));
+	ivec2 px = ivec2(clamp(int(floor(u * 8.0)), 0, 7) + frame * 8, clamp(int(floor(row_start + UV.y * row_count)), 0, 15));
 	vec4 c = front ? texelFetch(front_tex, px, 0) : texelFetch(back_tex, px, 0);
 	if (c.a < 0.5) discard;
 	ALBEDO = mix(c.rgb * tint.rgb, vec3(1.0, 0.95, 0.9), flash);
@@ -51,6 +53,14 @@ var back_img: Image
 var front_tex: Texture2D
 var back_tex: Texture2D
 var _revision := -1
+## The sprites are sheets of 8x16 frames in one row: 0 standing, 1-3 walking (played 1 2 3 2), 4 dead.
+## A sheet with only frame 0 works too (the legs then swing as one paper flap).
+const FRAME_IDLE := 0
+const WALK_CYCLE := [1, 2, 3, 2]
+const FRAME_DEAD := 4
+var frames := 1          # frames in the sheets (the smaller of front and back)
+var frame := 0           # shown now
+var dead := false        # corpse: shows the dead frame
 
 var upper: MeshInstance3D        # rows 0 .. 16-N
 var flap_pivot: Node3D
@@ -110,8 +120,9 @@ func _refresh_images() -> void:
 	front_img = Tiles.image(front_sprite, swaps)
 	back_img = Tiles.image(back_sprite, swaps)
 	for img in [front_img, back_img]:
-		if img.get_width() != W_PX or img.get_height() != H_PX:
-			push_warning("character sprites must be %dx%d (two 8x8 tiles), got %dx%d" % [W_PX, H_PX, img.get_width(), img.get_height()])
+		if img.get_width() % W_PX != 0 or img.get_height() != H_PX:
+			push_warning("character sprites must be %d px tall and a row of %d px wide frames, got %dx%d" % [H_PX, W_PX, img.get_width(), img.get_height()])
+	frames = maxi(1, mini(front_img.get_width(), back_img.get_width()) / W_PX)
 
 
 func _make_mat() -> ShaderMaterial:
@@ -224,6 +235,13 @@ func animate(delta: float, ducked: bool, on_floor: bool, hspeed: float) -> void:
 	var freq := Tuning.f("char.run_swing_freq")
 	swing_phase = fmod(swing_phase + hspeed * delta * freq * TAU, TAU * 1000.0)
 	var target_swing := clampf(hspeed / maxf(0.1, Tuning.f("move.speed")), 0.0, 1.0) if on_floor else 0.0
+	# the walk frames (a sheet with walk frames doesn't swing the leg flap)
+	frame = FRAME_IDLE
+	if frames > 1 and on_floor and hspeed > 0.5:
+		var cyc: Array = WALK_CYCLE if frames > 3 else range(1, frames)
+		frame = int(cyc[int(floor(swing_phase / TAU * cyc.size())) % cyc.size()])
+	if frames > 1:
+		target_swing = 0.0
 	swing_amount = lerpf(swing_amount, target_swing, 1.0 - exp(-10.0 * delta))
 	flash = maxf(0.0, flash - delta * 6.0)
 	apply_pose()
@@ -245,6 +263,16 @@ func apply_pose() -> void:
 	flap_pivot.rotation = Vector3(ang, 0, 0)
 	_upper_mat.set_shader_parameter("flash", flash)
 	_flap_mat.set_shader_parameter("flash", flash)
+	var f := shown_frame()
+	_upper_mat.set_shader_parameter("frame", f)
+	_flap_mat.set_shader_parameter("frame", f)
+
+
+## The sheet frame on screen (and for the hit test).
+func shown_frame() -> int:
+	if dead:
+		return FRAME_DEAD if frames > FRAME_DEAD else FRAME_IDLE
+	return clampi(frame, 0, frames - 1)
 
 
 func hit_flash() -> void:
@@ -283,7 +311,7 @@ func ray_hit(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
 		var front := lo.z < 0.0
 		var col := int(floor((u if front else 1.0 - u) * W_PX))
 		var row := int(floor(part[1] + v * part[2]))
-		col = clampi(col, 0, W_PX - 1)
+		col = clampi(col, 0, W_PX - 1) + shown_frame() * W_PX
 		row = clampi(row, 0, H_PX - 1)
 		var img := front_img if front else back_img
 		if col >= img.get_width() or row >= img.get_height() or img.get_pixel(col, row).a < 0.5:

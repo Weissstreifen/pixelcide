@@ -22,6 +22,8 @@ var _weapon_i := 0
 var _surfaces_root: Node3D
 var _surface_names := PackedStringArray()
 var _paused := false
+var _pose_t := 0.0
+var _pose: Label
 var _speed := 0.6        # character turn (rad/s)
 const WEAPONS := ["crossbow", "rocket", "saw"]
 
@@ -91,11 +93,14 @@ func _ready() -> void:
 	svc.stretch = true
 	right.add_child(svc)
 	var vp := SubViewport.new()
+	_pose = UiStyle.caption("")
+	_pose.position = Vector2(12, 8)
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_DISABLED
 	svc.add_child(vp)
 	_world = Node3D.new()
 	vp.add_child(_world)
+	right.add_child(_pose)   # over the stage
 	_build_stage()
 	_scan()
 
@@ -238,7 +243,12 @@ func _process(delta: float) -> void:
 	if not _paused:
 		_turn += delta * _speed
 	_body.rotation.y = _turn
-	_body.animate(delta, false, true, 0.0)
+	# stand 2 s, walk (in place) 4 s, lie dead 2 s: shows every frame of the sheets
+	_pose_t = fmod(_pose_t + delta, 8.0)
+	var walking := _pose_t >= 2.0 and _pose_t < 6.0
+	_body.dead = _pose_t >= 6.0
+	_body.animate(delta, false, true, 3.0 if walking else 0.0)
+	_pose.text = "dead" if _body.dead else ("walk  frame %d" % _body.shown_frame() if walking else "stand")
 	_weapon_t += delta
 	if _weapon_t > 4.0:
 		_weapon_t = 0.0

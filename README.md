@@ -213,7 +213,7 @@ and swaps in a changed sprite within half a second.
 
 | File | Size | What |
 |---|---|---|
-| `char_front.png`, `char_back.png` | 8x16 | the character, front and back side |
+| `char_front.png`, `char_back.png` | 40x16 | the character, front and back side: a sheet of five 8x16 frames, left to right: **standing, walk 1, walk 2, walk 3, dead** (the walk plays 1 2 3 2 as the legs move; corpses show dead). A single 8x16 frame still works: the legs then swing as a paper flap. Ducking folds rows `char.flap_pixels` of any frame. The back sheet is drawn as seen from behind |
 | `vm_crossbow/rocket/saw/hand.png` | 16x16 | first-person weapons |
 | `pickup_<weapon>.png` | 16x8 | weapon pickups (also the weapon in a player's hand) |
 | `health.png`, `ammo.png`, `grenade.png` | 8x8 | items |
