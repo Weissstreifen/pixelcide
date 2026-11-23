@@ -454,9 +454,12 @@ func _on_bolt_stuck(m: StreamPeerBuffer) -> void:
 	if shooter == null or shooter == game.player:
 		return
 	var key := "b%d:%d" % [shooter.net_id, gid]
-	var b: Bolt = _ghosts.get(key)
+	# the ghost may be gone already (here it hit a player or flew out while the server's stuck in a wall):
+	# never assign a freed node to a typed variable, that is a script error
+	var ghost: Variant = _ghosts.get(key)
 	_ghosts.erase(key)
-	if not is_instance_valid(b) or b.stuck:
+	var b: Bolt = ghost if is_instance_valid(ghost) else null
+	if b == null or b.stuck:
 		b = game.spawn_bolt(shooter, tip, dir, true)
 		b.gid = gid
 	b.stick(tip, dir)
@@ -489,10 +492,10 @@ func _on_explode(m: StreamPeerBuffer) -> void:
 	var pos := NetClient.get_vec3(m)
 	var kind := "rocket" if m.get_available_bytes() > 0 and m.get_u8() == 1 else "grenade"
 	var key := "%s%d:%d" % ["r" if kind == "rocket" else "", thrower.net_id if thrower else -1, gid]
-	var g: Node = _ghosts.get(key)
+	var g: Variant = _ghosts.get(key)   # may be freed already (blew up here first)
 	_ghosts.erase(key)
 	if is_instance_valid(g):
-		g.queue_free()
+		(g as Node).queue_free()
 	# the blast: effects for everyone, damage + knockback for our own fighter (we report it)
 	game.explode(pos, thrower, 0xFFFF, false, kind)
 
