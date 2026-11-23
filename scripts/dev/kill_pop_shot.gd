@@ -1,5 +1,5 @@
 extends Node
-## Dev: the kill marker and the +1 / -1 score popups (offline). --out DIR
+## Dev: the kill marker after a kill and a self kill (offline). --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

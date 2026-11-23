@@ -287,27 +287,6 @@ func callout(text: String, color: Color) -> void:
 	tw.tween_callback(l.queue_free)
 
 
-## "+1" (you scored) or "-1" (you fell off the map / killed yourself) next to the crosshair; floats up and fades.
-func score_popup(points: int) -> void:
-	if _pop_root == null or points == 0:
-		return
-	var l := Label.new()
-	l.text = ("+%d" if points > 0 else "%d") % points
-	UiStyle.text(l, 44)
-	l.add_theme_color_override("font_color", Color("00e436") if points > 0 else Color("ff004d"))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_pop_root.add_child(l)
-	var vp := get_viewport().get_visible_rect().size
-	l.position = vp * 0.5 + Vector2(40, -20)
-	l.pivot_offset = Vector2(20, 25)
-	l.scale = Vector2(1.6, 1.6)
-	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "position:y", l.position.y - 60.0, 1.3).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.8)
-	tw.tween_callback(l.queue_free)
-
-
 func message(text: String, duration := 2.0) -> void:
 	_center.text = text
 	_center_t = duration

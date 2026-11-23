@@ -342,9 +342,6 @@ func _on_kill(m: StreamPeerBuffer) -> void:
 		killer.frags = killer_frags
 		if killer == game.player:
 			game.player.hit_confirmed.emit(false, true)
-			game.hud.score_popup(1)
-	elif victim == game.player:
-		game.hud.score_popup(-1)   # fell off the map or killed ourselves: the server took a frag
 	if victim:
 		victim.frags = victim_frags
 		victim.health = 0.0
