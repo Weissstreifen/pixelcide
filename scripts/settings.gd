@@ -20,8 +20,6 @@ const BINDABLE := [
 	["weapon_1", "Crossbow (slot 1)"],
 	["weapon_2", "Saw Launcher (slot 2)"],
 	["weapon_3", "Rocket Launcher (slot 3)"],
-	["turn_left", "Quick turn left"],
-	["turn_right", "Quick turn right"],
 	["scores", "Scores"],
 	["chat", "Chat"],
 ]

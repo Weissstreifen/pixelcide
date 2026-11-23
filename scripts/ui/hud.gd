@@ -156,7 +156,7 @@ func refresh_hint() -> void:
 		_slot_keys.append(Settings.action_text("weapon_%d" % (i + 1)).split(" / ")[0])
 	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") \
 		+ "^ console   %s chat   F2 debug   F3 3rd person   %s scores\n" % [k.call("chat"), k.call("scores")] \
-		+ "%s/%s quick turn   %s grenade (hold = cook)   %s zoom   Esc menu" % [k.call("turn_left"), k.call("turn_right"), k.call("grenade"), k.call("alt_fire")]
+		+ "%s grenade (hold = cook)   %s zoom   Esc menu" % [k.call("grenade"), k.call("alt_fire")]
 
 
 ## The inventory bar: one box per fixed slot (1 crossbow, 2 saw, 3 rocket) with its key and the weapon;

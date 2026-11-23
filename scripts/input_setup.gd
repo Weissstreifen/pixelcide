@@ -9,8 +9,6 @@ const KEYS := {
 	"jump": [KEY_SPACE],
 	"crouch": [KEY_CTRL, KEY_C, KEY_SHIFT],
 	"grenade": [KEY_G],
-	"turn_left": [KEY_Q],
-	"turn_right": [KEY_E],
 	"reload": [KEY_R],
 	"weapon_1": [KEY_1],
 	"weapon_2": [KEY_2],

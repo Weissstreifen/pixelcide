@@ -22,8 +22,6 @@ var _was_captured := false
 var _fire_block := 0.0   # ignore fire right after the click that captured the mouse
 var _legs: MeshInstance3D  # first person: your legs when ducking / sliding (the paper itself is edge-on to you)
 var _legs_mat: StandardMaterial3D
-var _turn_left := 0.0      # Q / E quick turn: radians still to turn (+ = left)
-var _turn_cd := 0.0
 
 
 func attach(f: Fighter) -> void:
@@ -74,11 +72,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			d.y = -d.y
 		fighter.yaw -= deg_to_rad(d.x)
 		fighter.pitch = clampf(fighter.pitch - deg_to_rad(d.y), deg_to_rad(-89), deg_to_rad(89))
-	elif (event.is_action_pressed("turn_left") or event.is_action_pressed("turn_right")) and not event.is_echo() \
-			and fighter.alive and _turn_cd <= 0.0:
-		var a := deg_to_rad(Tuning.f("move.quick_turn_angle"))
-		_turn_left += a if event.is_action_pressed("turn_left") else -a
-		_turn_cd = Tuning.f("move.quick_turn_cooldown")
 	elif event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_wheel -= 1
@@ -148,7 +141,6 @@ func _process(delta: float) -> void:
 	if fighter == null:
 		return
 	var f := fighter
-	_quick_turn(f, delta)
 	var origin := f.get_global_transform_interpolated().origin
 	var target_h := f.paper.eye_height(f.ducked)
 	_cam_h = lerpf(_cam_h, target_h, 1.0 - exp(-Tuning.f("duck.camera_lerp") * delta))
@@ -198,23 +190,6 @@ func _process(delta: float) -> void:
 
 ## First person, ducking or sliding: a stand-in body (torso leaning back + the leg tile forward to the
 ## feet). Your own paper is edge-on to your eyes, so the real legs can't show without a gap.
-## Q / E: a fast 90 degree turn (move.quick_turn_*), spread over a few frames so it reads as a turn.
-func _quick_turn(f: Fighter, delta: float) -> void:
-	_turn_cd = maxf(0.0, _turn_cd - delta)
-	if _turn_left == 0.0:
-		return
-	if not f.alive:
-		_turn_left = 0.0
-		return
-	var t := Tuning.f("move.quick_turn_time")
-	var step := _turn_left
-	if t > 0.0:
-		var rate := deg_to_rad(Tuning.f("move.quick_turn_angle")) / t
-		step = clampf(_turn_left, -rate * delta, rate * delta)
-	f.yaw += step
-	_turn_left -= step
-
-
 func _update_legs(f: Fighter, third: bool) -> void:
 	var t := clampf((f.paper.duck_t - 0.2) / 0.6, 0.0, 1.0)
 	var show := not third and f.alive and t > 0.0 and Tuning.b("camera.show_legs")
