@@ -38,7 +38,8 @@ func _enter_tree() -> void:
 
 func _ready() -> void:
 	_rng.randomize()
-	InputSetup.register()
+	InputSetup.register()   # default keys + the player's own bindings
+	Settings.apply()        # mouse sensitivity from the options
 	_build_environment()
 	level = LevelBuilder.new()
 	level.name = "Level"

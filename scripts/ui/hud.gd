@@ -2,7 +2,7 @@ class_name Hud
 extends CanvasLayer
 ## Crosshair, viewmodel, health/ammo, kill feed, scoreboard, hit markers.
 
-const VM_SCALE := 14.0
+const VM_SCALE := 20.0   # screen pixels per viewmodel art pixel (the sprites are 16x16)
 
 var player: Fighter
 var pc: PlayerController
@@ -29,6 +29,11 @@ var _score_sig := ""                       # what the rows show (rebuilt only wh
 const SCORE_COLS := [340, 110, 120, 120]   # name, frags, deaths, streak (px)
 var _vignette: ColorRect
 var _hint: Label
+var _slots: Control            # the inventory bar: slots 1 2 3, bottom center
+var _slot_tex := {}
+var _slot_keys: Array[String] = []   # the first key of weapon_1..3 (refresh_hint)
+const SLOT_SIZE := Vector2(72, 52)
+const SLOT_GAP := 6.0
 
 var _hit_t := 0.0
 var _hit_head := false
@@ -79,6 +84,13 @@ func _ready() -> void:
 	_cross.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cross.draw.connect(_draw_cross)
 	root.add_child(_cross)
+	for id in Weapons.IDS:
+		_slot_tex[id] = Tiles.texture("pickup_" + id)
+	_slots = Control.new()
+	_slots.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slots.draw.connect(_draw_slots)
+	root.add_child(_slots)
 	_pop_root = root
 
 	_health = _label(root, 45, Control.PRESET_BOTTOM_LEFT, Vector2(24, -130))
@@ -89,7 +101,7 @@ func _ready() -> void:
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
 	_hint = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(24, -64))
 	_hint.modulate = Color(1, 1, 1, 0.6)
-	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") + "^ console   T chat   F2 debug   F3 3rd person   Tab scores\nQ/E quick turn   G grenade (hold = cook)   RMB zoom   Esc menu"
+	refresh_hint()
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
 	UiStyle.text(_center, 32)
@@ -134,6 +146,46 @@ func _ready() -> void:
 	_score_rows.add_theme_constant_override("separation", 2)
 	sp.add_child(_score_rows)
 	_score.visible = false
+
+
+## The key hints (bottom left) with the player's current bindings.
+func refresh_hint() -> void:
+	var k := Settings.action_text
+	_slot_keys.clear()
+	for i in Weapons.IDS.size():
+		_slot_keys.append(Settings.action_text("weapon_%d" % (i + 1)).split(" / ")[0])
+	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") \
+		+ "^ console   %s chat   F2 debug   F3 3rd person   %s scores\n" % [k.call("chat"), k.call("scores")] \
+		+ "%s/%s quick turn   %s grenade (hold = cook)   %s zoom   Esc menu" % [k.call("turn_left"), k.call("turn_right"), k.call("grenade"), k.call("alt_fire")]
+
+
+## The inventory bar: one box per fixed slot (1 crossbow, 2 saw, 3 rocket) with its key and the weapon;
+## the held one is framed, weapons you don't have are dark.
+func _draw_slots() -> void:
+	if player == null or not player.alive:
+		return
+	if pc and pc.zoom_amount() > 0.5:
+		return
+	var vp := _slots.size
+	var n := Weapons.IDS.size()
+	var w := n * SLOT_SIZE.x + (n - 1) * SLOT_GAP
+	var x0 := (vp.x - w) * 0.5
+	var y0 := vp.y - SLOT_SIZE.y - 80.0   # above the key hints
+	var font := _slots.get_theme_default_font()
+	for i in n:
+		var id: String = Weapons.IDS[i]
+		var r := Rect2(Vector2(x0 + i * (SLOT_SIZE.x + SLOT_GAP), y0), SLOT_SIZE)
+		var held := player.weapon == id
+		var owned := player.has_weapon(id)
+		_slots.draw_rect(r, Color(UiStyle.PANEL_HI if held else UiStyle.PANEL, 0.9 if held else 0.75))
+		_slots.draw_rect(r, UiStyle.HIGHLIGHT if held else Color(UiStyle.OUTLINE, 0.9), false, 3.0 if held else 2.0)
+		var tex: Texture2D = _slot_tex[id]
+		var icon := Vector2(tex.get_width(), tex.get_height()) * 3.0
+		var tint := Color.WHITE if owned else Color(0.25, 0.25, 0.25, 0.6)
+		_slots.draw_texture_rect(tex, Rect2(r.position + (SLOT_SIZE - icon) * 0.5 + Vector2(4, 4), icon), false, tint)
+		var key: String = _slot_keys[i] if i < _slot_keys.size() else str(i + 1)
+		_slots.draw_string(font, r.position + Vector2(5, 17), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18,
+			UiStyle.HIGHLIGHT if held else (UiStyle.INK if owned else UiStyle.DIM))
 
 
 ## The scoreboard rows: a header, then one row per player; your own row sits on panel-hi with an amber mark.
@@ -376,6 +428,7 @@ func _process(delta: float) -> void:
 	_flash.visible = _flash_t > 0.0 and _vm.visible
 	_flash.position = vm_pos + Vector2(4.0 * VM_SCALE, -5.0 * VM_SCALE)
 	_cross.queue_redraw()
+	_slots.queue_redraw()
 
 
 func _draw_cross() -> void:

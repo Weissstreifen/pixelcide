@@ -1,6 +1,6 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc in a match: resume, options (volume, gameplay toggles, Feel Studio, crosshair), leave to the main menu, quit.
+## Esc in a match: resume, options (volume, mouse sensitivity, gameplay toggles, controls, Feel Studio, crosshair), leave to the main menu, quit.
 
 var _panel: PanelContainer
 var _title: Label
@@ -10,6 +10,8 @@ var _main: VBoxContainer
 var _options: VBoxContainer
 var _switch: CheckBox
 var _xhair: CrosshairEditor
+var _keys: KeyBinds
+var _sens: HSlider
 
 
 func _ready() -> void:
@@ -60,6 +62,28 @@ func _ready() -> void:
 		Sfx.play("pickup"))
 	vrow.add_child(vol)
 	box.add_child(vrow)
+	# mouse sensitivity (degrees per pixel of mouse movement)
+	var srow := HBoxContainer.new()
+	var sl := Label.new()
+	sl.text = "Mouse sensitivity"
+	srow.add_child(sl)
+	var sens := HSlider.new()
+	_sens = sens
+	sens.min_value = Settings.SENS_MIN
+	sens.max_value = Settings.SENS_MAX
+	sens.step = 0.005
+	sens.value = Tuning.f("camera.sensitivity")
+	sens.custom_minimum_size = Vector2(190, 0)
+	sens.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	srow.add_child(sens)
+	var sv := Label.new()
+	sv.custom_minimum_size = Vector2(60, 0)
+	sv.text = "%.3f" % sens.value
+	srow.add_child(sv)
+	sens.value_changed.connect(func(v: float) -> void:
+		Settings.set_sensitivity(v)
+		sv.text = "%.3f" % v)
+	box.add_child(srow)
 	# switch to picked-up weapons (off: you keep what you hold and switch with 1-3 / the wheel)
 	var cfg := ConfigFile.new()
 	cfg.load(Sfx.SETTINGS)
@@ -91,6 +115,16 @@ func _ready() -> void:
 		_button(box, "Feel Studio (F1)", func() -> void:
 			visible = false
 			Game.instance.studio.visible = true)
+	_button(box, "Controls", func() -> void:
+		visible = false
+		_keys.open())
+	_keys = KeyBinds.new()
+	add_child(_keys)
+	_keys.closed.connect(func() -> void:
+		if Game.instance and Game.instance.hud:
+			Game.instance.hud.refresh_hint()   # the hints show the new keys
+		open()
+		_show_options(true))
 	_button(box, "Crosshair", func() -> void:
 		visible = false
 		_xhair.open())
@@ -130,6 +164,8 @@ func _button(box: Control, text: String, cb: Callable) -> void:
 func open() -> void:
 	if _switch:
 		_switch.set_pressed_no_signal(Tuning.b("game.pickup_switch"))   # may have changed in the Feel Studio
+	if _sens:
+		_sens.set_value_no_signal(Tuning.f("camera.sensitivity"))
 	_show_options(false)
 	visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

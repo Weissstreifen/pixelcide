@@ -1,7 +1,7 @@
 class_name Weapons
 ## Static weapon info + spread pattern generation. All stats live in Tuning ("<id>.<stat>").
 
-const IDS := ["crossbow", "rocket", "saw"]
+const IDS := ["crossbow", "saw", "rocket"]   # fixed slots: 1 crossbow, 2 saw, 3 rocket
 const NAMES := {"rocket": "Rocket Launcher", "crossbow": "Crossbow", "saw": "Saw Launcher"}
 const SOUND := {"rocket": "shot_rocket", "crossbow": "shot_crossbow", "saw": "shot_saw"}
 

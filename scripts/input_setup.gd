@@ -34,19 +34,37 @@ const MOUSE := {
 }
 
 
+## Sets every action to its default keys (again: it also runs when a new match loads), then the player's own
+## bindings from the settings on top (Settings.apply_keys).
 static func register() -> void:
-	for action in KEYS:
+	for action in actions():
 		_ensure(action)
-		for k in KEYS[action]:
-			var e := InputEventKey.new()
-			e.physical_keycode = k
+		InputMap.action_erase_events(action)
+		for e in default_events(action):
 			InputMap.action_add_event(action, e)
+	Settings.apply_keys()
+
+
+static func actions() -> Array:
+	var all := KEYS.keys()
 	for action in MOUSE:
-		_ensure(action)
-		for b in MOUSE[action]:
-			var e := InputEventMouseButton.new()
-			e.button_index = b
-			InputMap.action_add_event(action, e)
+		if not action in all:
+			all.append(action)
+	return all
+
+
+## The default keys and mouse buttons of an action.
+static func default_events(action: String) -> Array[InputEvent]:
+	var out: Array[InputEvent] = []
+	for k in KEYS.get(action, []):
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		out.append(e)
+	for btn in MOUSE.get(action, []):
+		var e := InputEventMouseButton.new()
+		e.button_index = btn
+		out.append(e)
+	return out
 
 
 static func _ensure(action: String) -> void:
