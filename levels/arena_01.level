@@ -5,12 +5,12 @@ origin -33 -1 -33
 size 92 30 146
 
 tile B brick block
-tile D dark block
-tile F floor block
+tile D stone block
+tile F stone block
 tile G grass block
-tile H hazard block
-tile M metal block
-tile P metal ramp_s
+tile H brick block
+tile M stone block
+tile P stone ramp_s
 tile R wood ramp_e
 tile W wood block
 

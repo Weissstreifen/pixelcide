@@ -4,19 +4,19 @@ cell 1 0.5
 origin -20 -1 -20
 size 40 24 40
 
-tile B sand block
+tile B stone block
 tile D wood block
 tile F wood ramp_n
 tile G brick block
 tile H wood ramp_e
 tile K bark block
-tile L sandstone ramp_e
-tile M sandstone block
-tile P sandstone ramp_w
+tile L brick ramp_e
+tile M brick block
+tile P brick ramp_w
 tile R wood ramp_w
 tile S leaves block
 tile T wood ramp_s
-tile W adobe block
+tile W brick block
 
 layer 0
 BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB

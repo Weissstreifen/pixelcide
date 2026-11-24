@@ -128,7 +128,7 @@ func _build_stage() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(12, 12)
 	floor_mi.mesh = pm
-	floor_mi.material_override = Tiles.surface_material("floor")
+	floor_mi.material_override = Tiles.surface_material("stone")
 	_world.add_child(floor_mi)
 	# the character (team color 0)
 	_body = PaperBody.new()

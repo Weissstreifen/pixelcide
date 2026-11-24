@@ -136,8 +136,8 @@ static func surface_material(id: String) -> StandardMaterial3D:
 		return _mat_cache[id]
 	var sprite := "surface_" + id
 	if not exists(sprite):
-		push_warning("unknown surface '%s', using floor" % id)
-		sprite = "surface_floor"
+		push_warning("unknown surface '%s', using stone" % id)
+		sprite = "surface_stone"
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = texture(sprite)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS

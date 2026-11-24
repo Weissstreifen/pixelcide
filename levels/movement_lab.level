@@ -5,16 +5,16 @@ cell 1 0.5
 origin -48 -4 -48
 size 96 44 96
 
-tile B dark block
-tile D metal block
+tile B stone block
+tile D stone block
 tile F wood ramp_e
-tile G floor block
-tile H metal ramp_s
-tile K metal ramp_e
-tile L metal ramp_w
+tile G stone block
+tile H stone ramp_s
+tile K stone ramp_e
+tile L stone ramp_w
 tile M grass block
 tile P wood block
-tile R hazard block
+tile R brick block
 tile S wood ramp_s
 tile T wood ramp_n
 tile W brick block
