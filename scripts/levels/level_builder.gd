@@ -4,7 +4,7 @@ extends Node3D
 ## collision (TileMesher, in chunks), objects become spawns, pickups, jump pads, dummies, signs and
 ## Blockbench models. Every surface is textured with its 8x8 tile at 8 px per meter (world triplanar).
 
-var spawns: Array = []        # [Vector3 pos, float yaw]
+var spawns: Array = []        # [Vector3 pos, float yaw, int team (0 any, 1 / 2)]
 var waypoints: Array[Vector3] = []
 var dummy_spots: Array = []   # [Vector3 pos, float yaw, String mode ("normal", "spin", "duck")]
 var pickups: Array[Pickup] = []
@@ -135,7 +135,7 @@ func build_objects() -> void:
 	teleporters.clear()
 	for o in data.objects:
 		match o.kind:
-			"spawn": spawn(o.pos, o.yaw)
+			"spawn": spawn(o.pos, o.yaw, int(o.get("team", 0)))
 			"waypoint": waypoints.append(o.pos)
 			"pickup": pickup(o.pos, o.item)
 			"pad": pad(o.pos, o.vel, o.size)
@@ -160,8 +160,8 @@ func pad(pos: Vector3, vel: Vector3, size := Vector2(2, 2)) -> void:
 	_objects_root.add_child(p)
 
 
-func spawn(pos: Vector3, yaw_deg := 0.0) -> void:
-	spawns.append([pos, deg_to_rad(yaw_deg)])
+func spawn(pos: Vector3, yaw_deg := 0.0, team := 0) -> void:
+	spawns.append([pos, deg_to_rad(yaw_deg), team])
 	waypoints.append(pos)
 
 
@@ -244,7 +244,9 @@ func preview_objects() -> void:
 		match o.kind:
 			"spawn", "dummy":
 				var spr := Sprite3D.new()
-				spr.texture = Tiles.texture("char_front", Tiles.team_swap(0 if o.kind == "spawn" else 8))
+				var col: int = LevelData.SPAWN_COLORS[clampi(int(o.get("team", 0)), 0, 2)] if o.kind == "spawn" else 8
+				spr.texture = Tiles.texture("char_front")
+				spr.modulate = Color.WHITE.lerp(Tiles.TEAM_COLORS[col], 0.6)   # the spawn's team color
 				spr.pixel_size = Tuning.f("char.pixel_size")
 				spr.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				spr.centered = false

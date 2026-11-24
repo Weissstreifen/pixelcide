@@ -27,7 +27,7 @@ var tool := "brush"
 var surface := "brick"
 var shape := "block"
 var brush_height := 1
-var object_kind := "spawn"     # spawn waypoint pad dummy sign pickup:<item> model:<file>
+var object_kind := "spawn"     # spawn spawn:<team> waypoint pad dummy sign pickup:<item> model:<file>
 var selected_objects: Array[int] = []
 var selection_rect := Rect2i()
 var show_below := 3
@@ -139,6 +139,8 @@ func _build_ui() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(spacer)
 	_title = Label.new()
+	_title.clip_text = true   # " *" when changed: never widens the top bar
+	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	top.add_child(_title)
 	_btn(top, "Menu", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn"), "Back to the main menu")
 
@@ -184,13 +186,17 @@ func _build_ui() -> void:
 	_btn(lrow, "Up", func() -> void: set_layer(layer + 1), "PgUp")
 	_btn(lrow, "Down", func() -> void: set_layer(layer - 1), "PgDn")
 	_btn(lrow, "Copy below", copy_layer_below, "Copy the layer below into this one")
-	_btn(lrow, "Clear", clear_layer, "Empty this layer")
+	_btn(lrow, "Clear", clear_layer, "Empty the selected layers (Shift / Ctrl + click in the list selects several)")
 	_btn(lrow, "Insert", insert_layer, "Insert an empty layer here (everything above moves up)")
 	_btn(lrow, "Remove", remove_layer, "Remove this layer (everything above moves down)")
 	_layers = ItemList.new()
 	_layers.custom_minimum_size = Vector2(0, 150)
 	_layers.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_layers.select_mode = ItemList.SELECT_MULTI   # Shift / Ctrl + click: several layers (Clear empties them all)
 	_layers.item_selected.connect(func(idx: int) -> void: set_layer(data.sy - 1 - idx))
+	_layers.multi_selected.connect(func(idx: int, on: bool) -> void:
+		if on:
+			set_layer(data.sy - 1 - idx))
 	right.add_child(_layers)
 	right.add_child(_heading("Properties"))
 	var props_scroll := ScrollContainer.new()
@@ -204,6 +210,9 @@ func _build_ui() -> void:
 
 	_status = Label.new()
 	_status.add_theme_color_override("font_color", Color("c2c3c7"))
+	# its text changes with every hover and scroll: clipped, it never widens (and so shakes) the layout
+	_status.clip_text = true
+	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	root.add_child(_status)
 
 	_open_dialog = _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, func(p: String) -> void: open_level(p))
@@ -276,8 +285,8 @@ func _fill_surfaces() -> void:
 
 func _fill_objects() -> void:
 	_objects.clear()
-	for k in ["spawn", "waypoint", "pad", "teleporter", "dummy", "sign"]:
-		_objects.add_item(k.capitalize())
+	for k in ["spawn", "spawn:1", "spawn:2", "waypoint", "pad", "teleporter", "dummy", "sign"]:
+		_objects.add_item(LevelData.SPAWN_NAMES[int(k.substr(6))] if k.begins_with("spawn") else k.capitalize())
 		_objects.set_item_metadata(_objects.item_count - 1, k)
 	for it in ITEMS:
 		_objects.add_item("Pickup: " + it)
@@ -358,7 +367,8 @@ func set_layer(y: int) -> void:
 		data.resize(data.sx, y + 1, data.sz)
 		_refresh_layers()
 	layer = clampi(y, 0, data.sy - 1)
-	_layers.select(data.sy - 1 - layer)
+	if not _layers.is_selected(data.sy - 1 - layer):   # a layer of a multi selection keeps the selection
+		_layers.select(data.sy - 1 - layer)
 	_layers.ensure_current_is_visible()
 	preview.set_layer(layer)
 	view.queue_redraw()
@@ -366,6 +376,8 @@ func set_layer(y: int) -> void:
 
 
 func _refresh_layers() -> void:
+	# keep a multi selection, unless layers were inserted / removed (then the old rows mean other layers)
+	var picked := selected_layers() if _layers.item_count == data.sy else ([] as Array[int])
 	_layers.clear()
 	var air := 46
 	for y in range(data.sy - 1, -1, -1):
@@ -375,8 +387,25 @@ func _refresh_layers() -> void:
 			if data.cells[start + k] != air:
 				n += 1
 		_layers.add_item("Layer %d    y %s m    %s" % [y, LevelData._n(data.layer_y(y)), ("%d cells" % n) if n > 0 else "empty"])
+	for y in picked:   # keep a multi selection
+		if y < data.sy and y != layer:
+			_layers.select(data.sy - 1 - y, false)
 	if layer < data.sy:
-		_layers.select(data.sy - 1 - layer)
+		_layers.select(data.sy - 1 - layer, false)
+
+
+## The layers selected in the list (the current one at least).
+func selected_layers() -> Array[int]:
+	var out: Array[int] = []
+	if data == null:
+		return out
+	for idx in _layers.get_selected_items():
+		var y := data.sy - 1 - idx
+		if y >= 0 and y < data.sy:
+			out.append(y)
+	if out.is_empty():
+		out.append(layer)
+	return out
 
 
 func _update_title() -> void:
@@ -409,7 +438,7 @@ func _on_hover(c: Vector3i) -> void:
 
 func new_level() -> void:
 	_set_data(LevelData.create(48, 16, 48, Vector3(-24, -0.5, -24)), "")
-	var ch := data.tile_char("floor", "block")
+	var ch := data.tile_char("stone", "block")
 	for z in data.sz:
 		for x in data.sx:
 			data.set_cell(x, 0, z, ch)
@@ -645,11 +674,13 @@ func copy_layer_below() -> void:
 	_refresh_layers()
 
 
+## Empties the selected layers (one undo step).
 func clear_layer() -> void:
 	_snapshot()
-	for z in data.sz:
-		for x in data.sx:
-			_put(x, layer, z, LevelData.AIR)
+	for y in selected_layers():
+		for z in data.sz:
+			for x in data.sx:
+				_put(x, y, z, LevelData.AIR)
 	_refresh_layers()
 
 
@@ -767,11 +798,13 @@ func place_object(w: Vector2) -> void:
 	var o := {}
 	if object_kind.begins_with("pickup:"):
 		o = {"kind": "pickup", "item": object_kind.substr(7)}
+	elif object_kind.begins_with("spawn:"):
+		o = {"kind": "spawn", "yaw": 0.0, "team": int(object_kind.substr(6))}
 	elif object_kind.begins_with("model:"):
 		o = {"kind": "model", "file": object_kind.substr(6), "yaw": 0.0, "scale": 1.0, "ghost": false}
 	else:
 		match object_kind:
-			"spawn": o = {"kind": "spawn", "yaw": 0.0}
+			"spawn": o = {"kind": "spawn", "yaw": 0.0, "team": 0}
 			"waypoint": o = {"kind": "waypoint"}
 			"pad": o = {"kind": "pad", "vel": Vector3(0, 14, 0), "size": Vector2(2, 2)}
 			"dummy": o = {"kind": "dummy", "yaw": 0.0, "mode": "normal"}
@@ -1005,6 +1038,14 @@ func _object_props(i: int) -> void:
 	if o.has("yaw"):
 		_num(_row("Yaw"), o.yaw, 15.0, func(v: float) -> void: change.call(func() -> void: o.yaw = v), -360, 360)
 	match o.kind:
+		"spawn":
+			var ob := OptionButton.new()
+			for n in LevelData.SPAWN_NAMES:
+				ob.add_item(n)
+			ob.select(clampi(int(o.get("team", 0)), 0, 2))
+			ob.tooltip_text = "Free for all uses every spawn. In team modes team 1 spawns only on team 1 spawns, team 2 on team 2 spawns."
+			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.team = k))
+			_row("Team").add_child(ob)
 		"pickup":
 			var ob := OptionButton.new()
 			for it in ITEMS:
@@ -1194,6 +1235,40 @@ func _check_models() -> void:
 		view.queue_redraw()
 
 
+## Arrow keys, Q / E and Shift+PgUp/PgDn on selected objects. Handled here, before the GUI: otherwise the
+## arrows first move the keyboard focus from control to control.
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or data == null or event.ctrl_pressed:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is SpinBox or focus is TextEdit:
+		return
+	if _open_dialog.visible or _save_dialog.visible:
+		return
+	if _object_key(event):
+		get_viewport().set_input_as_handled()
+
+
+func _object_key(k: InputEventKey) -> bool:
+	if tool != "object" or selected_objects.is_empty():
+		return false
+	if not (k.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_Q, KEY_E] \
+			or k.shift_pressed and k.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]):
+		return false
+	var fine := k.shift_pressed
+	var step := 0.1 if fine else data.cell_w * 0.5
+	match k.keycode:
+		KEY_LEFT: nudge_selected(Vector3(-step, 0, 0))
+		KEY_RIGHT: nudge_selected(Vector3(step, 0, 0))
+		KEY_UP: nudge_selected(Vector3(0, 0, -step))
+		KEY_DOWN: nudge_selected(Vector3(0, 0, step))
+		KEY_Q: rotate_selected(15.0 if fine else 90.0)
+		KEY_E: rotate_selected(-15.0 if fine else -90.0)
+		KEY_PAGEUP: nudge_selected(Vector3(0, data.cell_h, 0))
+		KEY_PAGEDOWN: nudge_selected(Vector3(0, -data.cell_h, 0))
+	return true
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or data == null:
 		return
@@ -1202,7 +1277,6 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if focus is LineEdit or focus is SpinBox:
 		return
 	var objects := tool == "object"
-	var fine := k.shift_pressed
 	if k.ctrl_pressed:
 		match k.keycode:
 			KEY_Z: undo()
@@ -1217,18 +1291,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_D:
 				if objects: duplicate_objects()
 			_: return
-	elif objects and not selected_objects.is_empty() and k.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_Q, KEY_E] \
-			or objects and not selected_objects.is_empty() and k.shift_pressed and k.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
-		var step := 0.1 if fine else data.cell_w * 0.5
-		match k.keycode:
-			KEY_LEFT: nudge_selected(Vector3(-step, 0, 0))
-			KEY_RIGHT: nudge_selected(Vector3(step, 0, 0))
-			KEY_UP: nudge_selected(Vector3(0, 0, -step))
-			KEY_DOWN: nudge_selected(Vector3(0, 0, step))
-			KEY_Q: rotate_selected(15.0 if fine else 90.0)
-			KEY_E: rotate_selected(-15.0 if fine else -90.0)
-			KEY_PAGEUP: nudge_selected(Vector3(0, data.cell_h, 0))
-			KEY_PAGEDOWN: nudge_selected(Vector3(0, -data.cell_h, 0))
+	elif _object_key(k):
+		pass
 	else:
 		match k.keycode:
 			KEY_B: set_tool("brush")

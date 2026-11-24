@@ -101,7 +101,7 @@ func _material(surface: String) -> Material:
 		return _materials[surface]
 	var sprite := "surface_" + surface
 	if not Tiles.exists(sprite):
-		sprite = "surface_floor"
+		sprite = "surface_stone"
 	var m := ShaderMaterial.new()
 	m.shader = _shader
 	m.set_shader_parameter("tex", Tiles.texture(sprite))
@@ -127,6 +127,7 @@ func rebuild_objects() -> void:
 
 
 func frame_level(d: LevelData) -> void:
+	_pan_offset = Vector3.ZERO
 	var b := d.used_bounds()
 	if b.is_empty():
 		_target = d.cell_center(d.sx / 2, 0, d.sz / 2)
@@ -179,14 +180,16 @@ func set_hover(cell: Vector3i, size := Vector3i.ONE) -> void:
 
 
 ## Looks at the middle of what the 2D view shows, at the current layer, from a distance that fits
-## the 2D view's zoom (turning and zooming in the 3D view still work on top of that).
+## the 2D view's zoom (turning, zooming and panning in the 3D view stay on top of that: the 2D view calls
+## this on every redraw).
 func follow(center: Vector3, view_width_m: float) -> void:
-	_target = center
+	_target = center + _pan_offset
 	_dist = clampf(view_width_m * 0.75 * _zoom_mult, 3.0, 600.0)
 	_update_camera()
 
 
 var _zoom_mult := 1.0
+var _pan_offset := Vector3.ZERO   # middle mouse panning in the 3D view, kept across follow()
 
 
 func _update_camera() -> void:
@@ -215,6 +218,8 @@ func _gui_input(event: InputEvent) -> void:
 			_pitch = clampf(_pitch - event.relative.y * 0.008, deg_to_rad(-89), deg_to_rad(89))
 		else:
 			var b := camera.global_transform.basis
-			_target += (-b.x * event.relative.x + b.y * event.relative.y) * _dist * 0.0015
+			var move: Vector3 = (-b.x * event.relative.x + b.y * event.relative.y) * _dist * 0.0015
+			_target += move
+			_pan_offset += move
 		_update_camera()
 		accept_event()

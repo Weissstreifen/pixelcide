@@ -21,6 +21,7 @@ const RADIUS := 0.3
 
 var display_name := "Fighter"
 var team := 0
+var squad := 0      # team in a team mode (1 / 2; 0 = free for all): picks the spawns. `team` is the color.
 var is_dummy := false
 var puppet := false          # drawn from network states (RemoteController), not simulated here
 var puppet_on_floor := false

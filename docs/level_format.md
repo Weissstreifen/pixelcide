@@ -26,8 +26,8 @@ origin -33 -1 -33     # world position of the minimum corner of cell (0, 0, 0)
 size 66 30 146        # cells in x, layers (y), cells in z
 
 tile B brick block    # palette: one character -> surface + shape
-tile m metal block
-tile > metal ramp_e   # shapes: block, ramp_n, ramp_e, ramp_s, ramp_w
+tile m stone block
+tile > stone ramp_e   # shapes: block, ramp_n, ramp_e, ramp_s, ramp_w
 
 layer 0               # layer index (0 = bottom); then exactly size.z rows (z = 0 first, north to south),
 BBBBBBBBBBB...        # each exactly size.x characters (x = 0 first, west to east); '.' = air
@@ -46,7 +46,8 @@ layer 1
 ## Objects
 
 ```
-spawn x y z yaw                     # player start (feet)
+spawn x y z yaw [team]              # player start (feet); team 1 / 2: only that team spawns here in team
+                                    # modes (2v2); none / 0: any team (free for all uses every spawn)
 pickup x y z kind                   # health ammo grenade weapon:mg weapon:shotgun weapon:sniper
 pad x y z vx vy vz w d              # jump pad: floor point, launch velocity, footprint
 waypoint x y z                      # extra bot navigation point

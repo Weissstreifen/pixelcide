@@ -74,7 +74,7 @@ unittest {
     assert(threw);
 }
 
-struct SpawnPoint { float[3] pos; float yaw; } // yaw in radians
+struct SpawnPoint { float[3] pos; float yaw; int team; } // yaw in radians; team 0 any, 1 / 2 (team modes)
 struct Item { string kind; bool available = true; long respawnAt; }
 
 /// Spawn points and items of a level file.
@@ -100,7 +100,7 @@ LevelInfo loadLevelInfo(string path, out string warning) {
     auto lv = parseLevel(cast(const(char)[]) bytes, warning);
     foreach (ref t; lv.things) {
         if (t.kind == ThingKind.spawn)
-            li.spawns ~= SpawnPoint([t.a.x, t.a.y + SPAWN_LIFT, t.a.z], cast(float)(t.yaw * PI / 180.0));
+            li.spawns ~= SpawnPoint([t.a.x, t.a.y + SPAWN_LIFT, t.a.z], cast(float)(t.yaw * PI / 180.0), t.team);
         else if (t.kind == ThingKind.pickup)
             li.items ~= Item(t.text);
     }
@@ -132,6 +132,7 @@ final class Client {
     bool urgent;                     // has something to send now (reliable message, PONG, a fresh STATE)
 
     bool alive;
+    int squad;                       // team in a team mode (1 / 2; 0 = free for all): picks the spawns
     float health = 0;
     ubyte spawnSeq;                  // 0 = never spawned; the first SPAWN is 1
     long respawnAt = -1;             // >= 0: respawn pending at this time
@@ -691,10 +692,15 @@ final class Server {
         broadcast(w.buf.idup);
     }
 
+    /// Free for all (squad 0) uses every spawn; in a team mode team 1 only spawns on team 1 spawns and team 2
+    /// on team 2 spawns (a level without spawns for that team: every spawn).
     SpawnPoint pickSpawn(Client self) {
+        bool own;
+        if (self.squad != 0) foreach (ref s; level.spawns) if (s.team == self.squad) own = true;
         size_t best = 0;
         float bestScore = -1;
         foreach (i, ref s; level.spawns) {
+            if (own && s.team != self.squad) continue;
             float d = float.infinity;
             foreach (o; slots) {
                 if (o is null || o is self || !o.alive) continue;

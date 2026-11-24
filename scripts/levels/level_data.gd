@@ -3,6 +3,9 @@ extends RefCounted
 ## A level in memory: a grid of cells built in layers (docs/level_format.md, version 2) plus objects.
 ## Used by the game (LevelBuilder builds meshes and collision from it) and the level editor.
 
+const SPAWN_NAMES := ["Spawn (any team)", "Spawn team 1", "Spawn team 2"]   # by spawn team (0 any, 1, 2)
+const SPAWN_COLORS := [2, 1, 0]   # Tiles.TEAM_COLORS index per spawn team: green any, red team 1, blue team 2
+
 const AIR := "."
 const SHAPES := ["block", "ramp_n", "ramp_e", "ramp_s", "ramp_w"]
 const PALETTE_CHARS := "BMWGDHPFabcdefghijklmnopqrstuvwxyzACEIJKLNOQRSTUVXYZ0123456789!$%&'()*+,-/:;<=>?@[\\]^_`{|}~"
@@ -75,7 +78,7 @@ func shape_of(ch: String) -> String:
 
 
 func surface_of(ch: String) -> String:
-	return palette[ch].surface if palette.has(ch) else "floor"
+	return palette[ch].surface if palette.has(ch) else "stone"
 
 
 ## The palette character for a surface + shape, added to the palette if needed ("" if it is full).
@@ -228,7 +231,9 @@ static func parse(text: String) -> LevelData:
 					for x in mini(row.length(), d.sx):
 						d.cells[(y * d.sz + z) * d.sx + x] = row.unicode_at(x)
 			"spawn":
-				d.objects.append({"kind": "spawn", "pos": v3.call(1), "yaw": float(t[4])})
+				# optional team: 0 any (free for all uses every spawn), 1 / 2 only that team in team modes
+				d.objects.append({"kind": "spawn", "pos": v3.call(1), "yaw": float(t[4]),
+					"team": int(t[5]) if t.size() > 5 and t[5].is_valid_int() else 0})
 			"waypoint":
 				d.objects.append({"kind": "waypoint", "pos": v3.call(1)})
 			"pickup":
@@ -304,7 +309,7 @@ func to_text() -> String:
 	out.append("")
 	for o in objects:
 		match o.kind:
-			"spawn": out.append("spawn %s %s" % [_v(o.pos), _n(o.yaw)])
+			"spawn": out.append("spawn %s %s%s" % [_v(o.pos), _n(o.yaw), (" %d" % o.team) if int(o.get("team", 0)) != 0 else ""])
 			"waypoint": out.append("waypoint " + _v(o.pos))
 			"pickup": out.append("pickup %s %s" % [_v(o.pos), o.item])
 			"pad": out.append("pad %s %s %s %s" % [_v(o.pos), _v(o.vel), _n(o.size.x), _n(o.size.y)])

@@ -121,8 +121,8 @@ func _draw() -> void:
 
 
 func _draw_cell(d: LevelData, ch: String, x: int, z: int, r: Rect2, bright: float) -> void:
-	var tile: Dictionary = d.palette.get(ch, {"surface": "floor", "shape": "block"})
-	var tex := Tiles.texture("surface_" + tile.surface) if Tiles.exists("surface_" + tile.surface) else Tiles.texture("surface_floor")
+	var tile: Dictionary = d.palette.get(ch, {"surface": "stone", "shape": "block"})
+	var tex := Tiles.texture("surface_" + tile.surface) if Tiles.exists("surface_" + tile.surface) else Tiles.texture("surface_stone")
 	var tw := tex.get_width()
 	var th := tex.get_height()
 	var px := 8.0 * d.cell_w
@@ -159,8 +159,15 @@ func _draw_objects(d: LevelData) -> void:
 		var s := clampf(zoom * 0.9, 10.0, 48.0)
 		match o.kind:
 			"spawn", "dummy":
-				var tex := Tiles.texture("char_front", Tiles.team_swap(0 if o.kind == "spawn" else 8))
-				draw_texture_rect_region(tex, Rect2(sp - Vector2(s * 0.25, s * 0.5), Vector2(s * 0.5, s)), Rect2(0, 0, 8, 16))
+				var team := int(o.get("team", 0))
+				var col: int = LevelData.SPAWN_COLORS[clampi(team, 0, 2)] if o.kind == "spawn" else 8
+				var tex := Tiles.texture("char_front")
+				# tinted with the spawn's team color (green any, red team 1, blue team 2; dummies grey)
+				var tint := Color.WHITE.lerp(Tiles.TEAM_COLORS[col], 0.6)
+				draw_texture_rect_region(tex, Rect2(sp - Vector2(s * 0.25, s * 0.5), Vector2(s * 0.5, s)), Rect2(0, 0, 8, 16), tint)
+				if o.kind == "spawn" and team != 0:   # the team number next to it
+					draw_string(get_theme_default_font(), sp + Vector2(s * 0.3, -s * 0.2), str(team),
+						HORIZONTAL_ALIGNMENT_LEFT, -1, int(clampf(s * 0.5, 10, 24)), Tiles.TEAM_COLORS[col])
 				var dir := Vector2(-sin(deg_to_rad(o.yaw)), -cos(deg_to_rad(o.yaw)))
 				draw_line(sp, sp + dir * s * 0.7, Color("ffec27"), 2.0)
 			"pickup":

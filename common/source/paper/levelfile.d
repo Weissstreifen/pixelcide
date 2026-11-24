@@ -27,6 +27,7 @@ struct Thing {
     Vec3 a;                  // position
     Vec3 b;                  // pad launch velocity
     float yaw = 0;           // degrees: spawn, dummy, sign, model
+    int team;                // spawn: 0 any, 1 / 2 only that team in team modes
     float width = 2;         // pad footprint x
     float depth = 2;         // pad footprint z
     float scale = 1;         // model
@@ -129,7 +130,10 @@ Level parseLevel(const(char)[] text, out string error) {
             case "pad":
                 t.kind = ThingKind.pad; t.a = v(1); t.b = v(4); t.width = f(7); t.depth = f(8);
                 break;
-            case "spawn": t.kind = ThingKind.spawn; t.a = v(1); t.yaw = f(4); break;
+            case "spawn":
+                t.kind = ThingKind.spawn; t.a = v(1); t.yaw = f(4);
+                t.team = tk.length > 5 ? s(5).to!int : 0;
+                break;
             case "waypoint": t.kind = ThingKind.waypoint; t.a = v(1); break;
             case "pickup": t.kind = ThingKind.pickup; t.a = v(1); t.text = s(4, "health"); break;
             case "dummy": t.kind = ThingKind.dummy; t.a = v(1); t.yaw = f(4); t.text = s(5, "normal"); break;
@@ -184,14 +188,15 @@ unittest {
     string err;
     auto lv = parseLevel("paper_level 2\nname \"Test\"\ncell 1 0.5\norigin 0 0 0\nsize 3 2 2\n" ~
         "tile B brick block\nlayer 0\nBB.\n.B.\n" ~
-        "sign 0 2.6 40 180 \"5 m\"\nfoo bar 1\npickup 1 2 3 weapon:mg\nspawn 1 0 1 90\n", err);
+        "sign 0 2.6 40 180 \"5 m\"\nfoo bar 1\npickup 1 2 3 weapon:mg\nspawn 1 0 1 90\nspawn 2 0 2 0 2\n", err);
     assert(err.length == 0, err);
     assert(lv.name == "Test");
     assert(lv.cell(0, 0, 0) == 'B' && lv.cell(2, 0, 0) == '.' && lv.cell(1, 0, 1) == 'B' && lv.cell(0, 1, 0) == '.');
     assert(lv.palette['B'].surface == "brick");
-    assert(lv.things.length == 4);
+    assert(lv.things.length == 5);
     assert(lv.things[0].text == "5 m");
     assert(lv.things[1].kind == ThingKind.unknown);
     assert(lv.pickupIndices() == [2]);
-    assert(lv.things[3].yaw == 90);
+    assert(lv.things[3].yaw == 90 && lv.things[3].team == 0);
+    assert(lv.things[4].kind == ThingKind.spawn && lv.things[4].team == 2);
 }
