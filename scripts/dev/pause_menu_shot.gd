@@ -28,12 +28,22 @@ func _run() -> void:
 	# controls: bind jump to G (grenade loses G, keeps the middle mouse button)
 	g.pause_menu.visible = false
 	g.pause_menu._keys.open()
-	g.pause_menu._keys._wait_for("jump")
+	g.pause_menu._keys._wait_for("jump", 0)
 	await get_tree().create_timer(0.1).timeout
 	_shot("menu_controls_waiting")
 	_key(KEY_G)
 	await get_tree().create_timer(0.2).timeout
 	print("jump: ", Settings.action_text("jump"), "   grenade: ", Settings.action_text("grenade"))
+	# second slot: jump on G and Space
+	g.pause_menu._keys._wait_for("jump", 1)
+	_key(KEY_SPACE)
+	await get_tree().create_timer(0.2).timeout
+	print("jump with two keys: ", Settings.action_text("jump"))
+	# the same key into the other slot moves it (no double binding)
+	g.pause_menu._keys._wait_for("jump", 0)
+	_key(KEY_SPACE)
+	await get_tree().create_timer(0.2).timeout
+	print("Space into slot 1: ", Settings.action_text("jump"))
 	_shot("menu_controls")
 	# Esc while not waiting closes it (back to the options page)
 	_key(KEY_ESCAPE)

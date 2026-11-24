@@ -1,0 +1,13 @@
+# name x y z yaw pitch (feet, degrees)
+00_aerial -52 30 52 -45 -30
+01_aerial_east 58 16 -18 108 -14
+02_from_below -50 -24 50 -45 22
+03_lighthouse_gallery 0 14.55 -4.4 -90 -12
+04_west_deck -34 1.05 -14 -90 0
+05_dock_end -45 1.05 -14 90 4
+06_tower_top 21 4.55 -23 160 -15
+07_basin 0 -2.45 -24 0 8
+08_east_spawn 24 0.05 -6 90 4
+09_hill -12 0.05 -14 -40 10
+10_ruins -30 0.05 18 -60 5
+11_sun -10 0.05 30 -145 42

@@ -7,7 +7,7 @@ const KEYS := {
 	"move_left": [KEY_A, KEY_LEFT],
 	"move_right": [KEY_D, KEY_RIGHT],
 	"jump": [KEY_SPACE],
-	"crouch": [KEY_CTRL, KEY_C, KEY_SHIFT],
+	"crouch": [KEY_CTRL, KEY_SHIFT],   # two keys per action (Options > Controls has two slots)
 	"grenade": [KEY_G],
 	"reload": [KEY_R],
 	"weapon_1": [KEY_1],

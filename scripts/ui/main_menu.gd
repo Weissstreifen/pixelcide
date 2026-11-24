@@ -1,6 +1,7 @@
 class_name MainMenu
 extends Control
-## Start screen: your name and color, play offline against bots (pick a level), or join a server.
+## Start screen: your name (click it to edit name and color) above Play / Options / Exit. Play: Ranked (not
+## yet), Online (join a server), Offline (against bots, pick a level). Options: the same list as the Esc menu.
 ## Command line runs (--level, --connect, --soak, --autoshot, --bake-nav) skip it.
 
 const SETTINGS := "user://player.cfg"
@@ -15,6 +16,16 @@ var _swatches: Array[Button] = []
 var _levels: PackedStringArray = []
 var _title: HBoxContainer
 var _bob_t := 0.0
+var _pages := {}          # name -> the page's panel
+var _back := {}           # name -> the page Esc goes back to
+var _current := ""
+var _name_button: Button
+var _name_label: RichTextLabel
+var _options: OptionsPage
+var _keys: KeyBinds
+var _xhair: CrosshairEditor
+var _mid: Control
+var _backdrop: MenuBackdrop
 
 
 func _ready() -> void:
@@ -30,8 +41,14 @@ func _ready() -> void:
 				get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 				return
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	InputSetup.register()   # the key actions (+ the player's bindings) for Options > Controls
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(UiStyle.canvas())
+	# behind everything: a random map with a slowly circling camera, dimmed so the panels stay readable
+	_backdrop = MenuBackdrop.new()
+	add_child(_backdrop)
+	var dim := UiStyle.canvas()
+	dim.color = Color(UiStyle.BG, 0.35)
+	add_child(dim)
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS)
 
@@ -44,30 +61,39 @@ func _ready() -> void:
 	page.add_child(top_gap)
 
 	# title: PAPER ARENA in the eight colors, the letters bob in steps
-	_title = UiStyle.rainbow("PAPER ARENA")
+	_title = UiStyle.rainbow("PAPER ARENA", UiStyle.FONT_TITLE * 3 / 2)   # 108: whole font pixels
 	page.add_child(_title)
-	var title_gap := Control.new()
-	title_gap.custom_minimum_size = Vector2(0, 12)
-	page.add_child(title_gap)
-	var sub := UiStyle.caption("no side view - look away to dodge")
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	page.add_child(sub)
 
 	var mid := CenterContainer.new()
 	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(mid)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 36)
-	mid.add_child(cols)
+	var pages := VBoxContainer.new()   # the pages, one shown at a time
+	mid.add_child(pages)
 
-	# left: the player
-	var left := UiStyle.panel()
-	left.custom_minimum_size = Vector2(460, 0)
-	cols.add_child(left)
-	var lbox := VBoxContainer.new()
-	lbox.add_theme_constant_override("separation", 10)
-	left.add_child(lbox)
-	lbox.add_child(UiStyle.heading("PLAYER", UiStyle.FONT_H2, UiStyle.S[3]))
+	# home: your name (click: the name editor), Play, Options, Exit
+	var home := _page(pages, "home", "")
+	_name_button = Button.new()
+	_name_button.custom_minimum_size = Vector2(360, 64)
+	_name_button.focus_mode = Control.FOCUS_NONE
+	_name_button.tooltip_text = "Change your name and color"
+	_name_button.pressed.connect(func() -> void: _show("name"))
+	home.add_child(_name_button)
+	_name_label = RichTextLabel.new()
+	_name_label.bbcode_enabled = true
+	_name_label.scroll_active = false
+	_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_name_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_name_label.offset_top = 14
+	_style_name(_name_label)
+	_name_button.add_child(_name_label)
+	home.add_child(_big_button("Play", func() -> void: _show("play"), true))
+	home.add_child(_big_button("Options", func() -> void: _show("options")))
+	home.add_child(_big_button("Exit", func() -> void:
+		_save()
+		get_tree().quit()))
+
+	# name: name and color
+	var lbox := _page(pages, "name", "PLAYER", UiStyle.S[3], "home")
 	lbox.add_child(UiStyle.caption("Name"))
 	_name = LineEdit.new()
 	_name.text = cfg.get_value("player", "name", "Player")
@@ -78,10 +104,7 @@ func _ready() -> void:
 	preview.bbcode_enabled = true
 	preview.fit_content = true
 	preview.scroll_active = false
-	preview.add_theme_font_size_override("normal_font_size", 27)
-	preview.add_theme_font_size_override("bold_font_size", 27)
-	preview.add_theme_constant_override("outline_size", 6)
-	preview.add_theme_color_override("font_outline_color", UiStyle.OUTLINE)
+	_style_name(preview)
 	lbox.add_child(preview)
 	var upd := func(t: String) -> void: preview.text = PlayerName.clean(t)
 	_name.text_changed.connect(upd)
@@ -103,16 +126,36 @@ func _ready() -> void:
 		grid.add_child(b)
 		_swatches.append(b)
 	_pick_color(_color)
+	lbox.add_child(_big_button("Done", func() -> void: _show("home"), true))
 
-	# right: play
-	var right := UiStyle.panel()
-	right.custom_minimum_size = Vector2(460, 0)
-	cols.add_child(right)
-	var rbox := VBoxContainer.new()
-	rbox.add_theme_constant_override("separation", 10)
-	right.add_child(rbox)
-	rbox.add_child(UiStyle.heading("PLAY", UiStyle.FONT_H2, UiStyle.S[2]))
-	rbox.add_child(UiStyle.caption("Offline against bots"))
+	# play: Ranked (not yet), Online, Offline
+	var play := _page(pages, "play", "PLAY", UiStyle.S[2], "home")
+	var ranked := _big_button("Ranked", func() -> void: pass)
+	ranked.disabled = true
+	ranked.tooltip_text = "Coming soon"
+	play.add_child(ranked)
+	play.add_child(_big_button("Online", func() -> void: _show("online")))
+	play.add_child(_big_button("Offline", func() -> void: _show("offline")))
+	play.add_child(_big_button("Back", func() -> void: _show("home")))
+
+	# online: join a server
+	var online := _page(pages, "online", "ONLINE", UiStyle.S[2], "play")
+	online.add_child(UiStyle.caption("Server"))
+	_address = LineEdit.new()
+	_address.text = cfg.get_value("online", "address", "127.0.0.1:27500")
+	_address.placeholder_text = "host:port"
+	_address.text_submitted.connect(func(_t: String) -> void: _join())
+	online.add_child(_address)
+	online.add_child(_big_button("Join server", _join, true))
+	_status = Label.new()
+	_status.add_theme_color_override("font_color", UiStyle.S[0])
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	online.add_child(_status)
+	online.add_child(_big_button("Back", func() -> void: _show("play")))
+
+	# offline: against bots, pick a level
+	var offline := _page(pages, "offline", "OFFLINE", UiStyle.S[2], "play")
+	offline.add_child(UiStyle.caption("Against bots"))
 	_level = OptionButton.new()
 	for f in DirAccess.get_files_at("res://levels"):
 		if f.ends_with(".level"):
@@ -120,21 +163,33 @@ func _ready() -> void:
 			_level.add_item(f.get_basename())
 	var last_level: String = cfg.get_value("offline", "level", "res://levels/arena_01.level")
 	_level.select(maxi(0, _levels.find(last_level)))
-	rbox.add_child(_level)
-	rbox.add_child(_button("Play offline", _play_offline, true))
-	rbox.add_child(HSeparator.new())
-	rbox.add_child(UiStyle.caption("Online"))
-	_address = LineEdit.new()
-	_address.text = cfg.get_value("online", "address", "127.0.0.1:27500")
-	_address.placeholder_text = "host:port"
-	rbox.add_child(_address)
-	rbox.add_child(_button("Join server", _join, true))
-	_status = Label.new()
-	_status.add_theme_color_override("font_color", UiStyle.S[0])
-	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rbox.add_child(_status)
+	offline.add_child(_level)
+	offline.add_child(_big_button("Play", _play_offline, true))
+	offline.add_child(_big_button("Back", func() -> void: _show("play")))
 
-	# bottom: editor, quit; the Weissstreifen mark
+	# options: the same list as in the Esc menu; Controls and Crosshair open over the menu
+	var opts := _page(pages, "options", "OPTIONS", UiStyle.S[4], "home")
+	_options = OptionsPage.new(false)
+	opts.add_child(_options)
+	_options.back_requested.connect(func() -> void: _show("home"))
+	_keys = KeyBinds.new()
+	add_child(_keys)
+	_xhair = CrosshairEditor.new()
+	add_child(_xhair)
+	_options.controls_requested.connect(func() -> void:
+		pages.visible = false
+		_keys.open())
+	_options.crosshair_requested.connect(func() -> void:
+		pages.visible = false
+		_xhair.open())
+	for ed: CanvasLayer in [_keys, _xhair]:
+		ed.closed.connect(func() -> void:
+			pages.visible = true
+			_options.refresh())
+	_mid = pages   # hidden while Controls / Crosshair are open (the layout keeps its space)
+	_show("home")
+
+	# bottom: the Weissstreifen mark; level editor, sprite lab
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 18)
 	var bottom_margin := MarginContainer.new()
@@ -165,9 +220,6 @@ func _ready() -> void:
 			get_tree().change_scene_to_file("res://scenes/sprite_lab.tscn"))
 		lab.size_flags_vertical = Control.SIZE_SHRINK_END
 		bottom.add_child(lab)
-	var quit := _button("Quit", func() -> void: get_tree().quit())
-	quit.size_flags_vertical = Control.SIZE_SHRINK_END
-	bottom.add_child(quit)
 
 
 ## The title letters bob one art pixel up and down, in steps (stepped motion, like sprites).
@@ -181,6 +233,56 @@ func _process(delta: float) -> void:
 		var y := roundf(sin(step * 0.5 + k * 0.7)) * UiStyle.PX
 		l.position.y = y
 		k += 1
+
+
+## A page: a framed panel with an optional heading; returns the box to fill. `back`: where Esc goes.
+func _page(parent: Control, id: String, heading: String, color := UiStyle.ACCENT, back := "") -> VBoxContainer:
+	var panel := UiStyle.panel()
+	panel.custom_minimum_size = Vector2(460, 0)
+	parent.add_child(panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	if heading != "":
+		box.add_child(UiStyle.heading(heading, UiStyle.FONT_H2, color))
+	_pages[id] = panel
+	_back[id] = back
+	return box
+
+
+func _show(id: String) -> void:
+	if _current == "name" and id != "name":
+		_save()   # leaving the name editor keeps the name
+	_current = id
+	for k in _pages:
+		_pages[k].visible = k == id
+	if id == "home":
+		_name_label.text = "[center]%s[/center]" % PlayerName.clean(_player_name())
+	elif id == "online":
+		_address.grab_focus()
+	elif id == "options":
+		_options.refresh()
+
+
+## Esc: one page back (the key / crosshair editors handle their own Esc).
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _mid and _mid.visible and _back.get(_current, "") != "":
+			_show(_back[_current])
+			get_viewport().set_input_as_handled()
+
+
+func _style_name(l: RichTextLabel) -> void:
+	l.add_theme_font_size_override("normal_font_size", 27)
+	l.add_theme_font_size_override("bold_font_size", 27)
+	l.add_theme_constant_override("outline_size", 6)
+	l.add_theme_color_override("font_outline_color", UiStyle.OUTLINE)
+
+
+func _big_button(text: String, cb: Callable, accent := false) -> Button:
+	var b := _button(text, cb, accent)
+	b.custom_minimum_size = Vector2(360, 48)
+	return b
 
 
 func _button(text: String, cb: Callable, accent := false) -> Button:

@@ -1,27 +1,28 @@
 class_name Settings
-## The player's own settings that the options menu changes: mouse sensitivity and key bindings.
+## The player's own settings that the options change: mouse sensitivity, gameplay toggles, key bindings.
 ## Saved in user://settings.cfg (Sfx.SETTINGS, next to the volume and the gameplay toggles).
 
+const GAMEPLAY := {"pickup_switch": false, "announcer": true}   # on/off options (game.<key>) and defaults
 const SENS_MIN := 0.02
 const SENS_MAX := 0.5
 
-## Actions the player can rebind, in the order the menu shows them: [action, label].
+## Actions the player can rebind, in the order the menu shows them: [action, label, column (0 left, 1 right)].
 const BINDABLE := [
-	["move_forward", "Forward"],
-	["move_back", "Back"],
-	["move_left", "Left"],
-	["move_right", "Right"],
-	["jump", "Jump"],
-	["crouch", "Crouch / slide"],
-	["fire", "Fire"],
-	["alt_fire", "Zoom"],
-	["reload", "Reload"],
-	["grenade", "Grenade"],
-	["weapon_1", "Crossbow (slot 1)"],
-	["weapon_2", "Saw Launcher (slot 2)"],
-	["weapon_3", "Rocket Launcher (slot 3)"],
-	["scores", "Scores"],
-	["chat", "Chat"],
+	["move_forward", "Forward", 0],
+	["move_back", "Back", 0],
+	["move_left", "Left", 0],
+	["move_right", "Right", 0],
+	["jump", "Jump", 0],
+	["crouch", "Crouch / slide", 0],
+	["scores", "Scores", 0],
+	["chat", "Chat", 0],
+	["fire", "Fire", 1],
+	["alt_fire", "Zoom", 1],
+	["reload", "Reload", 1],
+	["grenade", "Grenade", 1],
+	["weapon_1", "Crossbow (1)", 1],
+	["weapon_2", "Saw Launcher (2)", 1],
+	["weapon_3", "Rocket Launcher (3)", 1],
 ]
 
 
@@ -33,11 +34,13 @@ static func _cfg() -> ConfigFile:
 
 # =========================================================================== mouse sensitivity
 
-## Applies the saved settings (at the start of every match, after InputSetup.register).
+## Applies the saved settings (the options page, and at the start of every match after InputSetup.register).
 static func apply() -> void:
 	var c := _cfg()
 	if c.has_section_key("controls", "sensitivity"):
 		Tuning.set_value("camera.sensitivity", clampf(float(c.get_value("controls", "sensitivity")), SENS_MIN, SENS_MAX))
+	for key in GAMEPLAY:
+		Tuning.set_value("game." + key, bool(c.get_value("gameplay", key, GAMEPLAY[key])))
 
 
 static func set_sensitivity(v: float) -> void:
@@ -45,6 +48,14 @@ static func set_sensitivity(v: float) -> void:
 	Tuning.set_value("camera.sensitivity", v)
 	var c := _cfg()
 	c.set_value("controls", "sensitivity", v)
+	c.save(Sfx.SETTINGS)
+
+
+## An on/off gameplay option (GAMEPLAY): applied and saved.
+static func set_gameplay(key: String, on: bool) -> void:
+	Tuning.set_value("game." + key, on)
+	var c := _cfg()
+	c.set_value("gameplay", key, on)
 	c.save(Sfx.SETTINGS)
 
 
@@ -68,33 +79,57 @@ static func apply_keys() -> void:
 			InputMap.action_add_event(action, e)
 
 
-## `action` now uses only `event`. Another rebindable action on the same key or button loses it, so one key
-## never does two things.
-static func bind(action: String, event: InputEvent) -> void:
-	var code := encode(event)
-	if code == "":
-		return
+const SLOTS := 2   # keys per action
+
+## Puts `event` into key slot `slot` (0 or 1) of `action`; null clears that slot. The same key or button
+## elsewhere (another action, or the action's other slot) is removed, so one key never does two things.
+static func bind(action: String, slot: int, event: InputEvent) -> void:
+	var code := encode(event) if event else ""
 	var c := _cfg()
-	for row in BINDABLE:
-		var other: String = row[0]
-		if other == action:
-			continue
-		var kept: Array[InputEvent] = []
-		var lost := false
-		for e in InputMap.action_get_events(other):
-			if encode(e) == code:
-				lost = true
-			else:
-				kept.append(e)
-		if lost:
-			InputMap.action_erase_events(other)
-			for e in kept:
-				InputMap.action_add_event(other, e)
-			c.set_value("keys", other, kept.map(func(e: InputEvent) -> String: return encode(e)))
-	InputMap.action_erase_events(action)
-	InputMap.action_add_event(action, decode(code))
-	c.set_value("keys", action, [code])
+	if code != "":
+		for row in BINDABLE:
+			var other: String = row[0]
+			if other == action:
+				continue
+			var codes := codes_of(other)
+			if code in codes:
+				codes.erase(code)
+				_set_codes(c, other, codes)
+	var mine := codes_of(action)
+	while mine.size() < SLOTS:
+		mine.append("")
+	for k in mine.size():
+		if mine[k] == code:
+			mine[k] = ""   # moved to the other slot
+	mine[slot] = code
+	_set_codes(c, action, mine.filter(func(x: String) -> bool: return x != ""))
 	c.save(Sfx.SETTINGS)
+
+
+## The keys of an action as codes ("k:87", "m:1"), in slot order.
+static func codes_of(action: String) -> Array:
+	var out := []
+	if InputMap.has_action(action):
+		for e in InputMap.action_get_events(action):
+			var code := encode(e)
+			if code != "" and not code in out:
+				out.append(code)
+	return out
+
+
+static func _set_codes(c: ConfigFile, action: String, codes: Array) -> void:
+	InputMap.action_erase_events(action)
+	for code in codes:
+		var e := decode(code)
+		if e:
+			InputMap.action_add_event(action, e)
+	c.set_value("keys", action, codes)
+
+
+## How key slot `slot` of an action reads ("" when empty).
+static func slot_text(action: String, slot: int) -> String:
+	var codes := codes_of(action)
+	return event_text(decode(codes[slot])) if slot < codes.size() else ""
 
 
 ## All rebindable actions back to their default keys.

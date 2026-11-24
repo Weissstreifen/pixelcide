@@ -175,6 +175,11 @@ func _on_tuning(key: String) -> void:
 
 
 func _build_environment() -> void:
+	add_environment(self)
+
+
+## The world's look: the blocky sky, ambient light, haze, the sun with shadows. Also behind the main menu.
+static func add_environment(parent: Node) -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color("29366f")
@@ -185,16 +190,17 @@ func _build_environment() -> void:
 	env.fog_light_color = Color("29366f")
 	env.fog_density = 0.006
 	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	BlockySky.apply(env)   # the sky: square sun, blocky clouds (also sets the fog to the horizon haze)
 	var we := WorldEnvironment.new()
 	we.environment = env
-	add_child(we)
+	parent.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-55, 35, 0)
 	sun.light_energy = 1.0
 	sun.light_color = Color("fff1e8")
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 120.0
-	add_child(sun)
+	parent.add_child(sun)
 
 
 func _make_fighter(p_name: String, team: int) -> Fighter:
@@ -281,10 +287,11 @@ func restart() -> void:
 
 
 func _spawn(f: Fighter) -> void:
-	# farthest spawn from living enemies (with a bit of randomness)
-	var best: Array = level.spawns[0]
+	# farthest spawn from living enemies (with a bit of randomness), among the spawns this fighter may use
+	var usable := spawns_for(f.squad)
+	var best: Array = usable[0]
 	var best_score := -INF
-	for s in level.spawns:
+	for s in usable:
 		var nearest := 1000.0
 		for o in fighters:
 			if o != f and o.alive and not o.is_dummy:
@@ -294,6 +301,15 @@ func _spawn(f: Fighter) -> void:
 			best_score = score
 			best = s
 	f.spawn_at(best[0] + Vector3(0, 0.05, 0), best[1])
+
+
+## The spawns of a team: free for all (squad 0) uses every spawn; in a team mode team 1 only spawns on
+## team 1 spawns, team 2 on team 2 spawns (a level without spawns for that team: every spawn).
+func spawns_for(squad: int) -> Array:
+	if squad == 0:
+		return level.spawns
+	var own: Array = level.spawns.filter(func(s: Array) -> bool: return int(s[2]) == squad)
+	return own if not own.is_empty() else level.spawns
 
 
 func _on_died(killer: Fighter, weapon_id: String, victim: Fighter) -> void:
