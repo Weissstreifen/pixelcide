@@ -44,8 +44,13 @@ func _ready() -> void:
 	InputSetup.register()   # the key actions (+ the player's bindings) for Options > Controls
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	# behind everything: a random map with a slowly circling camera, dimmed so the panels stay readable
-	_backdrop = MenuBackdrop.new()
-	add_child(_backdrop)
+	_backdrop = MenuBackdrop.take_prepared()   # built by the splash at start
+	if _backdrop:
+		_backdrop.reparent(self, false)
+		_backdrop.activate()
+	else:
+		_backdrop = MenuBackdrop.new()
+		add_child(_backdrop)
 	var dim := UiStyle.canvas()
 	dim.color = Color(UiStyle.BG, 0.35)
 	add_child(dim)

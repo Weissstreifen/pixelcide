@@ -54,6 +54,69 @@ func build(d: LevelData) -> void:
 	build_objects()
 
 
+const BUDGET_MS := 8   # build_async: main-thread work per frame (the loading screen keeps moving)
+var timing := {}   # build_async: ms in total, the longest chunk-adding step, placing the objects
+
+## The same as build, for loading screens: the chunks' meshes and collision are computed on worker threads
+## (TileMesher only reads the level data), the main thread just adds the finished chunks each frame, so the
+## screen keeps moving. `progress(p)` gets 0..1 along the way.
+func build_async(d: LevelData, progress: Callable) -> void:
+	var t0 := Time.get_ticks_msec()
+	var longest := 0                  # the longest main-thread step (ms), for timing
+	clear()
+	data = d
+	level_name = d.level_name
+	_ensure_body()
+	var n := TileMesher.chunk_count(d)
+	var keys: Array[Vector2i] = []
+	for cz in n.y:
+		for cx in n.x:
+			keys.append(Vector2i(cx, cz))
+	var finished: Array = []          # [index, result] from the workers
+	var lock := Mutex.new()
+	var task := WorkerThreadPool.add_group_task(func(i: int) -> void:
+		var r := TileMesher.build_chunk(d, keys[i].x, keys[i].y)
+		lock.lock()
+		finished.append([i, r])
+		lock.unlock(), keys.size(), -1, false, "level chunks")
+	var added := 0
+	while added < keys.size():
+		await get_tree().process_frame
+		lock.lock()
+		var ready := finished.duplicate()
+		finished.clear()
+		lock.unlock()
+		var ta := Time.get_ticks_msec()
+		for e in ready:
+			if Time.get_ticks_msec() - ta > BUDGET_MS:
+				lock.lock()
+				finished.push_front(e)   # the rest next frame
+				lock.unlock()
+				continue
+			_free_chunk(keys[e[0]])
+			_add_chunk(keys[e[0]], e[1])
+			added += 1
+		longest = maxi(longest, Time.get_ticks_msec() - ta)
+		progress.call(float(added) / (keys.size() + 1))
+	WorkerThreadPool.wait_for_group_task_completion(task)
+	# the Blockbench models (JSON with embedded textures: the slow part of the objects) load on the workers
+	# too; build_objects then finds them in the cache
+	var files: Array[String] = []
+	for o in d.objects:
+		if o.kind == "model" and not BBModel.DIR + str(o.file) in files:
+			files.append(BBModel.DIR + str(o.file))
+	if not files.is_empty():
+		var models := WorkerThreadPool.add_group_task(func(i: int) -> void: BBModel.load_model(files[i]),
+			files.size(), -1, false, "level models")
+		while not WorkerThreadPool.is_group_task_completed(models):
+			await get_tree().process_frame
+		WorkerThreadPool.wait_for_group_task_completion(models)
+	var tb := Time.get_ticks_msec()
+	await build_objects_async()
+	timing = {"total": Time.get_ticks_msec() - t0, "chunk_add_max": longest, "objects": Time.get_ticks_msec() - tb}
+	progress.call(1.0)
+
+
 func clear() -> void:
 	for k in _chunks.keys():   # a copy: _free_chunk erases from _chunks (erasing while iterating skipped chunks,
 		_free_chunk(k)         # so after switching levels pieces of the old one stayed: walls, floors, collision)
@@ -84,7 +147,11 @@ func _free_chunk(k: Vector2i) -> void:
 func rebuild_chunk(k: Vector2i) -> void:
 	_free_chunk(k)
 	_ensure_body()
-	var r := TileMesher.build_chunk(data, k.x, k.y)
+	_add_chunk(k, TileMesher.build_chunk(data, k.x, k.y))
+
+
+## Puts a computed chunk (TileMesher.build_chunk) into the scene: its meshes and collision shapes.
+func _add_chunk(k: Vector2i, r: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "Chunk_%d_%d" % [k.x, k.y]
 	add_child(root)
@@ -93,14 +160,16 @@ func rebuild_chunk(k: Vector2i) -> void:
 		mi.mesh = r.meshes[surf]
 		mi.material_override = material_for.call(surf)
 		root.add_child(mi)
-	var shapes := []
+	# its own small body, filled before it enters the scene: one registration, however big the level is
+	# (all shapes on one body made every new shape cost more than the one before)
+	var body := _solid_body()
 	for s in r.shapes:
 		var cs := CollisionShape3D.new()
 		cs.shape = s[0]
 		cs.transform = s[1]
-		_body.add_child(cs)
-		shapes.append(cs)
-	_chunks[k] = [root, shapes]
+		body.add_child(cs)
+	root.add_child(body)
+	_chunks[k] = [root, []]
 
 
 ## Rebuilds the chunks that hold any of these cells (and their neighbors' faces).
@@ -118,6 +187,23 @@ func rebuild_cells(cells: Array) -> void:
 
 ## (Re)creates every object of the level: spawns, pickups, pads, dummies, signs, models.
 func build_objects() -> void:
+	_objects_begin()
+	for o in data.objects:
+		_object(o)
+
+
+## build_objects for loading screens: at most BUDGET_MS of work per frame.
+func build_objects_async() -> void:
+	_objects_begin()
+	var ta := Time.get_ticks_msec()
+	for o in data.objects:
+		_object(o)
+		if Time.get_ticks_msec() - ta > BUDGET_MS:
+			await get_tree().process_frame
+			ta = Time.get_ticks_msec()
+
+
+func _objects_begin() -> void:
 	if _objects_root:
 		_objects_root.free()
 	for cs in _model_shapes:
@@ -133,16 +219,18 @@ func build_objects() -> void:
 	pickups.clear()
 	pads.clear()
 	teleporters.clear()
-	for o in data.objects:
-		match o.kind:
-			"spawn": spawn(o.pos, o.yaw, int(o.get("team", 0)))
-			"waypoint": waypoints.append(o.pos)
-			"pickup": pickup(o.pos, o.item)
-			"pad": pad(o.pos, o.vel, o.size)
-			"dummy": dummy_spots.append([o.pos, deg_to_rad(o.yaw), o.mode])
-			"sign": sign_text(o.pos, o.text, o.yaw)
-			"model": model(o)
-			"teleporter": teleporter(o)
+
+
+func _object(o: Dictionary) -> void:
+	match o.kind:
+		"spawn": spawn(o.pos, o.yaw, int(o.get("team", 0)))
+		"waypoint": waypoints.append(o.pos)
+		"pickup": pickup(o.pos, o.item)
+		"pad": pad(o.pos, o.vel, o.size)
+		"dummy": dummy_spots.append([o.pos, deg_to_rad(o.yaw), o.mode])
+		"sign": sign_text(o.pos, o.text, o.yaw)
+		"model": model(o)
+		"teleporter": teleporter(o)
 
 
 func pad(pos: Vector3, vel: Vector3, size := Vector2(2, 2)) -> void:
@@ -278,23 +366,39 @@ func model(o: Dictionary) -> void:
 	inst.transform = xf
 	_objects_root.add_child(inst)
 	if not o.ghost:
-		_ensure_body()
+		var body := _solid_body()   # each model its own body (see _add_chunk)
 		for s in m.collision():
 			var cs := CollisionShape3D.new()
 			cs.shape = s[0]
 			cs.transform = xf * s[1]
-			_body.add_child(cs)
-			_model_shapes.append(cs)
+			body.add_child(cs)
+		_objects_root.add_child(body)
 
 
-## Every solid box of the level as [Transform3D, Vector3 size] (for the nav baker).
+## Every solid box of the level as [Transform3D, Vector3 size] (for the nav baker): the chunks' and the
+## models' bodies (all at the level's origin, so a shape's transform is its place in the level).
 func solid_boxes() -> Array:
 	var out := []
+	var bodies: Array = []
+	for c in _chunks.values():
+		if is_instance_valid(c[0]):
+			bodies.append_array(c[0].get_children().filter(func(n: Node) -> bool: return n is StaticBody3D))
+	if _objects_root:
+		bodies.append_array(_objects_root.get_children().filter(func(n: Node) -> bool: return n is StaticBody3D))
 	if _body:
-		for cs in _body.get_children():
+		bodies.append(_body)
+	for b in bodies:
+		for cs in b.get_children():
 			if cs is CollisionShape3D and cs.shape is BoxShape3D:
 				out.append([cs.transform, (cs.shape as BoxShape3D).size])
 	return out
+
+
+func _solid_body() -> StaticBody3D:
+	var b := StaticBody3D.new()
+	b.collision_layer = Fighter.LAYER_WORLD
+	b.collision_mask = 0
+	return b
 
 
 static func fnv1a(bytes: PackedByteArray) -> int:

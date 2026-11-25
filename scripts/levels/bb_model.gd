@@ -7,6 +7,7 @@ extends RefCounted
 const DIR := "res://assets/models/"
 
 static var _cache := {}   # path -> [mtime, BBModel]
+static var _lock := Mutex.new()   # models may load on worker threads (LevelBuilder.build_async): cache + shader
 
 ## Overlapping faces in one plane (round shapes made of turned boxes: octagon rings, a square + the same
 ## square turned 45 degrees) would z-fight. Instead of moving geometry, every cube gets a depth priority
@@ -42,8 +43,11 @@ var bounds := AABB()
 
 static func load_model(p: String) -> BBModel:
 	var mtime := FileAccess.get_modified_time(p)
-	if _cache.has(p) and _cache[p][0] == mtime:
-		return _cache[p][1]
+	_lock.lock()
+	var hit: Array = _cache.get(p, [])
+	_lock.unlock()
+	if not hit.is_empty() and hit[0] == mtime:
+		return hit[1]
 	if not FileAccess.file_exists(p):
 		push_warning("model not found: " + p)
 		return null
@@ -54,7 +58,9 @@ static func load_model(p: String) -> BBModel:
 	var m := BBModel.new()
 	m.path = p
 	m._build(json)
+	_lock.lock()
 	_cache[p] = [mtime, m]
+	_lock.unlock()
 	return m
 
 
@@ -111,9 +117,11 @@ func _textures(json: Dictionary) -> Array:
 					break
 		var size := Vector2(float(t.get("uv_width", json.get("resolution", {}).get("width", 16))),
 			float(t.get("uv_height", json.get("resolution", {}).get("height", 16))))
+		_lock.lock()
 		if _shader == null:
 			_shader = Shader.new()
 			_shader.code = SHADER_CODE
+		_lock.unlock()
 		var mat := ShaderMaterial.new()
 		mat.shader = _shader
 		if img:

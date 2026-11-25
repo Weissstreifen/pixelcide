@@ -2,10 +2,15 @@ class_name MenuBackdrop
 extends Node3D
 ## Behind the title screen and its menus: a random map (not the movement lab) under the game's sky, with a
 ## camera circling it slowly and looking at its middle.
+## At start the splash builds it (prepare: chunk by chunk, then one look around so every material is ready
+## on the graphics card) and the menu takes that one over (take_prepared); otherwise the menu builds its own.
 
 const SKIP := ["movement_lab"]      # test maps that make a poor backdrop
 const TURN_SPEED := 0.05            # radians per second (one lap in about two minutes)
 
+static var _prepared: MenuBackdrop  # built by the splash, waiting for the menu
+
+var deferred := false               # true: wait for prepare() instead of building in _ready
 var level: LevelBuilder
 var level_path := ""
 var _cam: Camera3D
@@ -13,24 +18,75 @@ var _center := Vector3.ZERO
 var _radius := 40.0
 var _height := 15.0
 var _angle := 0.0
+var _preparing := false             # the splash turns the camera (warm-up) until it is done
 
 
 func _ready() -> void:
 	Game.add_environment(self)
+	_angle = randf() * TAU
+	if deferred:
+		return
+	var d := _pick()
+	if d:
+		level.build(d)
+		_finish()
+
+
+## The backdrop the splash built (or null); the caller adds it to its tree.
+static func take_prepared() -> MenuBackdrop:
+	var b := _prepared
+	_prepared = null
+	return b if is_instance_valid(b) else null
+
+
+## For the splash: builds the map a chunk per frame, then turns the camera once around it (shaders get ready
+## for everything it will show). `progress(p)` gets 0..1.
+func prepare(progress: Callable) -> void:
+	_preparing = true
+	var d := _pick()
+	if d == null:
+		progress.call(1.0)
+		_preparing = false
+		return
+	await level.build_async(d, func(p: float) -> void: progress.call(p * 0.75))
+	_finish()
+	var steps := 8
+	for k in steps:
+		_angle += TAU / steps
+		_place_camera()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		progress.call(0.75 + 0.25 * (k + 1) / steps)
+	_preparing = false
+	_prepared = self
+
+
+## Shows its view (after it moved into the menu).
+func activate() -> void:
+	if _cam:
+		_cam.make_current()
+
+
+func _pick() -> LevelData:
 	var maps: Array[String] = []
 	for f in DirAccess.get_files_at("res://levels"):
 		if f.ends_with(".level") and not f.get_basename() in SKIP:
 			maps.append("res://levels/" + f)
 	if maps.is_empty():
-		return
+		return null
 	level_path = maps.pick_random()
+	var d := LevelData.load_file(level_path)
+	if d == null:
+		return null
 	level = LevelBuilder.new()
 	level.name = "Level"
+	level.file_path = level_path
 	add_child(level)
-	if not level.load_file(level_path):
-		return
+	return d
+
+
+func _finish() -> void:
 	_frame(level.data)
-	_angle = randf() * TAU
 	_cam = Camera3D.new()
 	_cam.fov = 70.0
 	_cam.far = 600.0
@@ -54,7 +110,7 @@ func _frame(d: LevelData) -> void:
 
 
 func _process(delta: float) -> void:
-	if _cam == null:
+	if _cam == null or _preparing:
 		return
 	_angle += TURN_SPEED * delta
 	_place_camera()

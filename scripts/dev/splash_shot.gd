@@ -12,7 +12,7 @@ func _out() -> String:
 func _run() -> void:
 	var t0 := Time.get_ticks_msec()
 	change_scene_to_file("res://scenes/splash.tscn")
-	for t in [0.2, 0.6, 0.85, 1.1, 1.5]:
+	for t in [0.2, 0.6, 1.0, 1.5, 2.0]:
 		while (Time.get_ticks_msec() - t0) / 1000.0 < t:
 			await process_frame
 		RenderingServer.force_draw()
@@ -26,10 +26,14 @@ func _run() -> void:
 		var a := -1.0
 		if sp and sp._root:
 			a = sp._root.modulate.a
-		print("[splash] %.2f s: splash alpha %.2f, fps %d" % [(Time.get_ticks_msec() - t0) / 1000.0, a, Engine.get_frames_per_second()])
+		print("[splash] %.2f s: splash alpha %.2f, bar %.2f, fps %d" % [(Time.get_ticks_msec() - t0) / 1000.0, a,
+			sp._shown if sp else -1.0, Engine.get_frames_per_second()])
 		root.get_viewport().get_texture().get_image().save_png("%s/splash_out_%02d.png" % [_out(), k])
 		k += 1
-	print("[splash] menu shown after %.2f s, current scene %s" % [(Time.get_ticks_msec() - t0) / 1000.0, current_scene.name])
+	var bd = current_scene.get("_backdrop")
+	print("[splash] menu shown after %.2f s, current scene %s, its map %s (built by the splash: %s)" % [
+		(Time.get_ticks_msec() - t0) / 1000.0, current_scene.name, bd.level_path if bd else "-",
+		bd != null and bd.deferred])
 	RenderingServer.force_draw()
 	root.get_viewport().get_texture().get_image().save_png("%s/splash_done.png" % _out())
 	quit()
