@@ -16,11 +16,14 @@ Useful:
 
 Settings: put a file named .env next to docker-compose.yml, for example
 
-    MAPS=castle,western,sand2,jungle
+    MAPS=atoll,bastion,tanker,launchpad,treehouse
     ROUND_TIME=600
     MIN_PLAYERS=6
     PORT=27500
     MAX_PLAYERS=16
+    SERVER_COMMANDS=
+
+(.env.example has all of them with notes.)
 
 MAPS is the map rotation: file names from levels/ without .level, separated by commas (one name = always
 that map). Every round lasts ROUND_TIME seconds; then the player with the most frags wins the round (16 s
@@ -30,6 +33,12 @@ them by name).
 MIN_PLAYERS: while at least one human plays, the server starts bots until there are this many players, and
 lets a bot go when another human joins (0 = no bots). Bots are the game itself running headless in the
 container (game/, bot.sh); each one takes some CPU and ~150 MB of memory. Without humans there are no bots.
+
+SERVER_COMMANDS: chat commands players may use, separated by commas; empty (the default) = none.
+  bot   "/bot add" and "/bot remove <name>" start a vote: every player gets the question on the left of
+        the screen (1 = yes, 2 = no; or /yes, /no in the chat); when more than half of the players say yes,
+        a bot joins / leaves. Votes run 20 s. A bot added or removed this way stays so until the server is
+        empty again. Needs bots to be possible (bot.sh).
 
 rules/tuning.json are the gameplay values every player gets (made in the Feel Studio); camera and volume
 stay each player's own. (LEVEL from older versions is replaced by MAPS.)

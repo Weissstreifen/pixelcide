@@ -20,6 +20,9 @@ var _state_t := 0.0
 var _gid := 0
 var _ghosts := {}            # "thrower:gid" -> Grenade
 var _connected := false
+# a vote the server asks everyone (/bot add, /bot remove <name>): answered with the weapon 1 / 2 keys
+var vote_id := -1             # the running vote (-1: none)
+var vote_answered := false    # we said yes / no (asking counts as yes)
 
 
 func start(p_game: Game, host: String, port: int, player_name: String, color: int) -> void:
@@ -234,6 +237,24 @@ func send_chat(text: String) -> void:
 	client.send_reliable(b.data_array)
 
 
+## Our answer to the running vote.
+func send_vote(yes: bool) -> void:
+	if vote_id < 0 or vote_answered:
+		return
+	vote_answered = true
+	var b := NetClient.buffer()
+	b.put_u8(24)
+	b.put_u8(vote_id)
+	b.put_u8(1 if yes else 0)
+	client.send_reliable(b.data_array)
+	game.hud.vote_answered(yes)
+
+
+## A vote waits for our answer (the weapon 1 / 2 keys answer it instead of switching weapons).
+func vote_waiting() -> bool:
+	return vote_id >= 0 and not vote_answered
+
+
 func send_name(bb: String) -> void:
 	var b := NetClient.buffer()
 	b.put_u8(21)
@@ -285,6 +306,8 @@ func _on_message(type: int, m: StreamPeerBuffer) -> void:
 		45: _on_bolt(m)
 		46: _on_bolt_stuck(m)
 		48: _on_saw(m)
+		55: _on_vote(m)
+		56: _on_vote_end(m)
 		51: _on_snapshot(m)
 
 
@@ -303,13 +326,13 @@ func _on_join(id: int, player_name: String, color: int) -> void:
 	f.alive = false
 	f.visible = false
 	remotes[id] = f
-	game.hud.feed(player_name + " joined")
+	game.hud.chat(player_name + PlayerName.esc(" joined"))
 
 
 func _on_leave(id: int) -> void:
 	var f: Fighter = remotes.get(id)
 	if f:
-		game.hud.feed(f.display_name + " left")
+		game.hud.chat(f.display_name + PlayerName.esc(" left"))
 		game.remove_fighter(f)
 	remotes.erase(id)
 
@@ -620,7 +643,28 @@ func _on_scores(m: StreamPeerBuffer) -> void:
 
 func _on_chat(from: int, text: String) -> void:
 	var who: String = names.get(from, "server") if from != NONE else "[color=#ffec27]server[/color]"
-	game.hud.feed("%s[color=#c2c3c7]:[/color] %s" % [who, PlayerName.clean(text, 200)])
+	game.hud.chat("%s[color=#c2c3c7]:[/color] %s" % [who, PlayerName.clean(text, 200)])
+
+
+## The server asks everyone: VOTE (id, who asked, the question, seconds).
+func _on_vote(m: StreamPeerBuffer) -> void:
+	vote_id = m.get_u8()
+	var by := m.get_u8()
+	var question := NetClient.get_str8(m)
+	var seconds := m.get_u8()
+	vote_answered = by == client.my_id   # asking is a yes
+	game.hud.show_vote(question, names.get(by, "someone"), seconds, vote_answered)
+
+
+## VOTE_END (id, passed, yes, no).
+func _on_vote_end(m: StreamPeerBuffer) -> void:
+	var id := m.get_u8()
+	var passed := m.get_u8() == 1
+	var yes := m.get_u8()
+	var no := m.get_u8()
+	if id == vote_id:
+		vote_id = -1
+	game.hud.end_vote(passed, yes, no)
 
 
 ## Someone changed their name (/name).
@@ -632,7 +676,7 @@ func _on_name(id: int, raw: String) -> void:
 	if f and f != game.player:
 		f.display_name = n
 	if old != "" and id != client.my_id:
-		game.hud.feed(old + PlayerName.esc(" is now ") + n)
+		game.hud.chat(old + PlayerName.esc(" is now ") + n)
 
 
 func _on_snapshot(m: StreamPeerBuffer) -> void:

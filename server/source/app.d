@@ -10,15 +10,20 @@ import protocol;
 import server;
 
 enum usage = "Usage: paper_server --level <file.level>[,<file.level>...] [--port 27500] [--rules <tuning.json>]
-       [--max-players 16] [--round-time 0] [--min-players 0 --bot-cmd \"...\"] [--batch-states]
+       [--max-players 16] [--round-time 0] [--min-players 0 --bot-cmd \"...\"] [--commands bot] [--ranked]
+       [--batch-states]
 
-  --level <paths>      level file to play (required), e.g. ../levels/arena_01.level (a bare name like
-                       castle means levels/castle.level); several separated by commas are a map rotation
+  --level <paths>      level file to play (required), e.g. ../levels/atoll.level (a bare name like
+                       tanker means levels/tanker.level); several separated by commas are a map rotation
   --round-time <s>     a round lasts this many seconds (0 = until the frag limit); then the player with the
                        most frags wins, 16 s winner screen with replays, next level
   --min-players <n>    while humans play, bots fill up to this many players (needs --bot-cmd)
   --bot-cmd <cmd>      command that starts one bot client; {name} and {port} are replaced, e.g.
                        \"godot --headless --path game -- --connect 127.0.0.1:{port} --net-bot --name {name}\"
+  --commands <list>    chat commands players may use, comma separated (default: none). bot: /bot add and
+                       /bot remove <name> start a vote; more than half of the players saying yes runs it
+                       (needs --bot-cmd)
+  --ranked             a ranked server: no chat commands at all
   --port <n>           UDP port (default 27500)
   --rules <path>       JSON object with tuning overrides, sent to every client (default: none, sends {})
   --max-players <n>    player slots, 1-254 (default 16)
@@ -31,7 +36,8 @@ private __gshared bool stopRequested;
 extern (C) void onSignal(int) nothrow @nogc @system { stopRequested = true; }
 
 int main(string[] args) {
-    string levelPath, rulesPath, botCmd;
+    string levelPath, rulesPath, botCmd, commandList;
+    bool ranked;
     ushort port = DEFAULT_PORT;
     int maxPlayers = 16;
     int roundTime = 0, minPlayers = 0;
@@ -40,7 +46,8 @@ int main(string[] args) {
     try {
         getopt(args, std.getopt.config.passThrough,
             "level", &levelPath, "port", &port, "rules", &rulesPath, "max-players", &maxPlayers, "batch-states", &batchStates,
-            "round-time", &roundTime, "min-players", &minPlayers, "bot-cmd", &botCmd, "help|h", &help);
+            "round-time", &roundTime, "min-players", &minPlayers, "bot-cmd", &botCmd,
+            "commands", &commandList, "ranked", &ranked, "help|h", &help);
     } catch (Exception e) {
         stderr.writeln("error: ", e.msg, "\n\n", usage);
         return 2;
@@ -84,8 +91,17 @@ int main(string[] args) {
     srv.roundTimeMs = roundTime > 0 ? roundTime * 1000L : 0;
     srv.minPlayers = minPlayers;
     import std.algorithm : filter;
-    import std.array : array;
+    import std.array : array, join;
     srv.botCmd = botCmd.split(" ").filter!(a => a.length > 0).array;
+    srv.ranked = ranked;
+    foreach (cmd; commandList.split(",")) {
+        import std.string : strip, toLower;
+        import std.algorithm : canFind;
+        auto c = cmd.strip.toLower;
+        if (c.length == 0) continue;
+        if (!KNOWN_COMMANDS.canFind(c)) { stderr.writeln("warning: unknown command '", c, "' (known: bot)"); continue; }
+        srv.commands ~= c;
+    }
 
     import core.stdc.signal : signal, SIGINT, SIGTERM;
     signal(SIGINT, &onSignal);
@@ -99,6 +115,8 @@ int main(string[] args) {
         log("map rotation: %s", names);
     }
     if (roundTime > 0) log("rounds: %s s", roundTime);
+    if (ranked) log("ranked server: chat commands are off");
+    else if (srv.commands.length) log("chat commands: /%s", srv.commands.join(", /"));
     if (minPlayers > 0) log("bots fill up to %s players%s", minPlayers, botCmd.length ? "" : " - but there is no --bot-cmd");
     log("rules: max_health %s, respawn_time %s, frag_limit %s, pickup_respawn %s, health_respawn %s, " ~
         "health_amount %s%s", rules.maxHealth, rules.respawnTime, rules.fragLimit, rules.pickupRespawn,

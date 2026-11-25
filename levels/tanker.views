@@ -1,0 +1,9 @@
+# name x y z yaw pitch (feet, degrees)
+00_aerial -48 30 52 -40 -30
+01_side 60 8 0 90 -6
+02_deck_bow 4 2.05 20 0 0
+03_catwalk 0 6.55 -20 180 -6
+04_bridge_roof 0 14.05 35 0 -15
+05_jetty -24 0.05 -38 180 2
+06_gangway -20 0.05 4 90 6
+07_stern 0 8 62 0 -6

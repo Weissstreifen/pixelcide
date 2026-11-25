@@ -161,7 +161,7 @@ func _ready() -> void:
 		if f.ends_with(".level"):
 			_levels.append("res://levels/" + f)
 			_level.add_item(f.get_basename())
-	var last_level: String = cfg.get_value("offline", "level", "res://levels/arena_01.level")
+	var last_level: String = cfg.get_value("offline", "level", "res://levels/atoll.level")
 	_level.select(maxi(0, _levels.find(last_level)))
 	offline.add_child(_level)
 	offline.add_child(_big_button("Play", _play_offline, true))

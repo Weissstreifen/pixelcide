@@ -23,12 +23,19 @@ var _round_end_ms := -1        # Time.get_ticks_msec() when the round ends (-1 =
 var _banner_end_ms := 0
 var _banner_text := ""
 var _feed: VBoxContainer
+var _chat: VBoxContainer       # chat + server lines, bottom left (they fade; the console keeps them all)
 var _score: CenterContainer
 var _score_rows: VBoxContainer
 var _score_sig := ""                       # what the rows show (rebuilt only when it changes)
 const SCORE_COLS := [340, 110, 120, 120]   # name, frags, deaths, streak (px)
 var _vignette: ColorRect
 var _hint: Label
+var _vote: PanelContainer      # a running vote (left, middle): the question, the keys, the time left
+var _vote_text: RichTextLabel
+var _vote_end_ms := 0          # when the vote runs out (its countdown)
+var _vote_hide_ms := 0         # after the result: hide then
+var _vote_head := ""
+var _vote_keys := ""
 var _slots: Control            # the inventory bar: slots 1 2 3, bottom center
 var _slot_tex := {}
 var _slot_keys: Array[String] = []   # the first key of weapon_1..3 (refresh_hint)
@@ -134,6 +141,16 @@ func _ready() -> void:
 	_feed.custom_minimum_size = Vector2(360, 0)
 	_feed.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_feed)
+	_chat = VBoxContainer.new()
+	_chat.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_chat.grow_vertical = Control.GROW_DIRECTION_BEGIN   # new lines at the bottom, older ones move up
+	_chat.alignment = BoxContainer.ALIGNMENT_END
+	_chat.offset_left = 24
+	_chat.offset_bottom = -200          # above grenades / health
+	_chat.offset_top = -200
+	_chat.custom_minimum_size = Vector2(620, 0)
+	_chat.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_chat)
 	# scoreboard (Tab): a framed panel in the middle, one row per player, yours highlighted
 	_score = CenterContainer.new()
 	_score.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -146,6 +163,60 @@ func _ready() -> void:
 	_score_rows.add_theme_constant_override("separation", 2)
 	sp.add_child(_score_rows)
 	_score.visible = false
+	# the vote panel: left, vertically centered
+	_vote = UiStyle.panel(12)
+	_vote.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vote.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	_vote.position = Vector2(24, 0)
+	_vote.custom_minimum_size = Vector2(340, 0)
+	_vote_text = RichTextLabel.new()
+	_vote_text.bbcode_enabled = true
+	_vote_text.fit_content = true
+	_vote_text.scroll_active = false
+	_vote_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vote_text.custom_minimum_size = Vector2(320, 0)
+	UiStyle.text(_vote_text, 18)
+	_vote.add_child(_vote_text)
+	_vote.visible = false
+	root.add_child(_vote)
+
+
+# =========================================================================== votes
+
+## The server asks everyone (online): `question` by `by`; `answered`: we asked (that counts as yes).
+func show_vote(question: String, by: String, seconds: int, answered: bool) -> void:
+	_vote_head = "[color=#ffd23f]VOTE[/color]  %s\n[color=#bdb3aa]asked by[/color] %s" % [PlayerName.esc(question), by]
+	var k1 := Settings.action_text("weapon_1").split(" / ")[0]
+	var k2 := Settings.action_text("weapon_2").split(" / ")[0]
+	_vote_keys = "[color=#3ddc84][%s] Yes[/color]     [color=#ff4d6d][%s] No[/color]" % [k1, k2]
+	if answered:
+		_vote_keys = "[color=#bdb3aa]you voted[/color] [color=#3ddc84]yes[/color]"
+	_vote_end_ms = Time.get_ticks_msec() + seconds * 1000
+	_vote_hide_ms = 0
+	_vote.visible = true
+	_update_vote()
+
+
+func vote_answered(yes: bool) -> void:
+	_vote_keys = "[color=#bdb3aa]you voted[/color] " + ("[color=#3ddc84]yes[/color]" if yes else "[color=#ff4d6d]no[/color]")
+	_update_vote()
+
+
+func end_vote(passed: bool, yes: int, no: int) -> void:
+	_vote_keys = ("[color=#3ddc84]passed[/color]" if passed else "[color=#ff4d6d]failed[/color]") \
+		+ "  [color=#bdb3aa](%d yes, %d no)[/color]" % [yes, no]
+	_vote_end_ms = 0
+	_vote_hide_ms = Time.get_ticks_msec() + 3000
+	_vote.visible = _vote_head != ""
+	_update_vote()
+
+
+func _update_vote() -> void:
+	var left := ""
+	if _vote_end_ms > 0:
+		left = "   [color=#bdb3aa]%d s[/color]" % maxi(0, int(ceil((_vote_end_ms - Time.get_ticks_msec()) / 1000.0)))
+	_vote_text.text = "%s\n%s%s" % [_vote_head, _vote_keys, left]
+	_vote.position.y = get_viewport().get_visible_rect().size.y * 0.5 - _vote.size.y * 0.5
 
 
 ## The key hints (bottom left) with the player's current bindings.
@@ -260,7 +331,29 @@ func bind(f: Fighter, controller: PlayerController) -> void:
 		_hurt = clampf(_hurt + amount / 60.0, 0.0, 0.6))
 
 
-## A kill feed / chat line in BBCode (names with their colors); also goes into the console.
+## A chat or server line in BBCode (names with their colors), bottom left; also goes into the console.
+func chat(text: String) -> void:
+	var l := RichTextLabel.new()
+	l.bbcode_enabled = true
+	l.fit_content = true
+	l.scroll_active = false
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(620, 0)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	PlayerName.append_rich(l, text, 24)
+	UiStyle.text(l, 18)
+	_chat.add_child(l)
+	if Game.instance and Game.instance.console:
+		Game.instance.console.add_line(text)
+	while _chat.get_child_count() > 7:
+		_chat.get_child(0).free()
+	var tw := l.create_tween()
+	tw.tween_interval(6.0)
+	tw.tween_property(l, "modulate:a", 0.0, 0.8)
+	tw.tween_callback(l.queue_free)
+
+
+## A kill feed line (kills, streaks) in BBCode, top right. Not in the console (that is the chat's history).
 func feed(text: String) -> void:
 	var l := RichTextLabel.new()
 	l.bbcode_enabled = true
@@ -274,8 +367,6 @@ func feed(text: String) -> void:
 	l.pop()
 	UiStyle.text(l, 18)
 	_feed.add_child(l)
-	if Game.instance and Game.instance.console:
-		Game.instance.console.add_line(text)
 	while _feed.get_child_count() > 6:
 		_feed.get_child(0).free()
 	var tw := l.create_tween()
@@ -429,6 +520,12 @@ func _process(delta: float) -> void:
 	_flash.position = vm_pos + Vector2(4.0 * VM_SCALE, -5.0 * VM_SCALE)
 	_cross.queue_redraw()
 	_slots.queue_redraw()
+	if _vote.visible:
+		if _vote_hide_ms > 0 and Time.get_ticks_msec() > _vote_hide_ms:
+			_vote.visible = false
+			_vote_head = ""
+		else:
+			_update_vote()
 
 
 func _draw_cross() -> void:

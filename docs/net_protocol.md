@@ -34,7 +34,7 @@ u8  kind
 | kind | name | direction | body |
 |---|---|---|---|
 | 1 | CONNECT | c -> s | `u16 version (=3; a different one gets REJECT)`, `str8 name`, `u8 color`, optional `u8 flags` (bit 0: a bot the server started) . Resent every 250 ms until ACCEPT or REJECT. |
-| 2 | ACCEPT | s -> c | `u8 your_id`, `u32 token`, `str8 level_name` (file stem, e.g. `arena_01`), `u32 level_hash` (FNV-1a 32 of the level file bytes), `str16 rules` (JSON object of tuning overrides, `{}` if none) |
+| 2 | ACCEPT | s -> c | `u8 your_id`, `u32 token`, `str8 level_name` (file stem, e.g. `atoll`), `u32 level_hash` (FNV-1a 32 of the level file bytes), `str16 rules` (JSON object of tuning overrides, `{}` if none) |
 | 3 | REJECT | s -> c | `str8 reason` |
 | 4 | DATA | both | see below |
 | 5 | BYE | both | `u32 token` (c -> s; s -> c on kick / shutdown) |
@@ -71,11 +71,12 @@ Every message starts with a `u8` type.
 | 13 | GRENADE | `u16 gid`, `vec3 pos`, `vec3 vel`, `f32 fuse` |
 | 14 | EXPLODE | `u16 gid`, `vec3 pos`, `u8 kind` (0 grenade, 1 rocket; optional, missing = grenade) |
 | 15 | PICKUP | `u16 item` (index of the pickup line in the level file) |
-| 16 | CHAT | `str8 text` |
+| 16 | CHAT | `str8 text` (a line starting with `/` is a command for the server, not said to anyone: `/bot add`, `/bot remove <name>`, `/yes`, `/no`, `/help`; only the commands the server has on, `--commands`, never on `--ranked` servers; the server answers with a CHAT from 255) |
 | 18 | ROCKET | `u16 gid`, `vec3 pos`, `vec3 velocity` (a rocket was fired; its EXPLODE uses the same gid) |
 | 19 | BOLT | `u16 gid`, `vec3 pos`, `vec3 velocity` (a crossbow bolt was fired; its hit is a normal HIT claim) |
 | 20 | BOLT_STUCK | `u16 gid`, `vec3 tip`, `vec3 dir` (your bolt stuck in the world; everyone places it exactly there) |
 | 21 | NAME | `str8 name` (a new name, BBCode allowed; clients clean it before showing it) |
+| 24 | VOTE | `u8 vote_id`, `u8 yes` (our answer to the running vote; asking counts as yes) |
 | 23 | MAP_REQUEST | `str8 name` (we don't have this version of the server's level: send it; only levels of the server's rotation, at most one download every 3 s) |
 | 22 | SAW | `u16 gid`, `vec3 pos`, `vec3 vel` (you threw a saw blade; others fly and bounce a ghost of it, your client judges its hits) |
 | 17 | RESPAWN_ME | (empty) asks for a respawn now, e.g. after joining or when stuck dead |
@@ -102,6 +103,8 @@ Every message starts with a `u8` type.
 | 46 | BOLT_STUCK | `u8 shooter` + the client BOLT_STUCK body. The server keeps the newest 3 per player and sends them to players who join; a client drops a player's oldest stuck bolt when a 4th arrives, removes a player's bolts on LEAVE and all of them when a new match starts. |
 | 47 | NAME | `u8 id`, `str8 name` (someone changed their name; to everyone) |
 | 48 | SAW | `u8 shooter` + the client SAW body |
+| 55 | VOTE | `u8 vote_id`, `u8 asked_by`, `str8 question`, `u8 seconds` (a vote everyone answers: it passes when more than half of the human players say yes, fails when that can't happen any more or after `seconds`) |
+| 56 | VOTE_END | `u8 vote_id`, `u8 passed`, `u8 yes`, `u8 no` |
 | 54 | MAP_DATA | `str8 name`, `u32 hash`, `u32 size`, `u32 packed_total`, `u32 offset`, `u16 n`, `n bytes` (a piece of the zlib-compressed level file, 1000 bytes each, in order; after the last piece the server sends ITEMS again. The client unpacks, checks the hash, saves it to `user://maps/<name>.level` and plays it) |
 | 49 | LEVEL | `str8 name`, `u32 hash` (map rotation: load `levels/<name>.level` now; the spawns, SCORES and ITEMS of the new round follow) |
 | 43 | ITEMS | `u16 n`, `n x u8 (0 taken, 1 available)` (sent on join) |
@@ -127,7 +130,7 @@ of each player for interpolation, not `server_time_ms`.
 
 ## Server rules
 
-The server starts with `--level levels/arena_01.level` and optionally `--rules data/tuning.json` (the file the
+The server starts with `--level levels/atoll.level` and optionally `--rules data/tuning.json` (the file the
 Feel Studio saves). It sends the rules JSON to every client (the clients apply it on top of their defaults,
 except the `camera.*` and `game.volume` keys), and reads these keys itself (defaults in brackets):
 `char.max_health` (100), `char.respawn_time` (2), `game.frag_limit` (25), `game.pickup_respawn` (15),

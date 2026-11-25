@@ -17,8 +17,8 @@ It needs the openD toolchain (`dmd` / `ldc2` from `~/Programs/opend/bin`) and `d
 
 ```sh
 cd server
-./paper_server --level ../levels/arena_01.level
-./paper_server --level ../levels/arena_01.level --port 27500 --rules ../data/tuning.json --max-players 16
+./paper_server --level ../levels/atoll.level
+./paper_server --level ../levels/atoll.level --port 27500 --rules ../data/tuning.json --max-players 16
 ```
 
 | flag | default | meaning |
@@ -27,6 +27,8 @@ cd server
 | `--port <n>` | 27500 | UDP port (IPv4, all interfaces) |
 | `--rules <path>` | none | rules file, see below |
 | `--max-players <n>` | 16 | player slots (ids `0 .. n-1`), 1-254 |
+| `--commands <list>` | none | chat commands players may use (comma separated). `bot`: `/bot add` and `/bot remove <name>` start a vote; every human player gets the question (keys 1 = yes, 2 = no, or `/yes` `/no`); more than half saying yes runs it. Needs `--bot-cmd`. In the Docker package: `SERVER_COMMANDS` in `.env` |
+| `--ranked` | off | a ranked server: no chat commands at all |
 | `--help` | | print usage |
 
 Joins, leaves (left / timed out / kicked), kills, match ends and restarts are logged to stdout with timestamps.

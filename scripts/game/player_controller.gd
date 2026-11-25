@@ -112,7 +112,16 @@ func update_input(f: Fighter, _delta: float) -> void:
 	c.alt_pressed = c.alt_pressed or Input.is_action_just_pressed("alt_fire")
 	c.grenade = Input.is_action_pressed("grenade")
 	c.reload_pressed = c.reload_pressed or Input.is_action_just_pressed("reload")
+	# a vote waiting for our answer: the weapon 1 / 2 keys say yes / no instead of switching weapons
+	var net: NetGame = Game.instance.net if Game.instance else null
+	var voting := net != null and net.vote_waiting()
+	if voting and Input.is_action_just_pressed("weapon_1"):
+		net.send_vote(true)
+	elif voting and Input.is_action_just_pressed("weapon_2"):
+		net.send_vote(false)
 	for k in Weapons.IDS.size():
+		if voting and k < 2:
+			continue
 		if Input.is_action_just_pressed("weapon_%d" % (k + 1)):
 			c.select_slot = k
 	if _wheel != 0:

@@ -13,8 +13,8 @@ grenade and rocket jumps get you there faster.
 
 ```
 godot --path .                                   # main menu: offline vs bots, or join a server
-godot --path . -- --level levels/arena_01.level  # straight into a level (offline)
-godot --path . -- --edit levels/arena_01.level   # level editor
+godot --path . -- --level levels/atoll.level  # straight into a level (offline)
+godot --path . -- --edit levels/atoll.level   # level editor
 godot --path . -- --connect host:27500 --name Me # straight onto a server
 godot --path . --editor                          # Godot editor
 ```
@@ -28,7 +28,7 @@ Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`
   Studio. Unpack, run, *Join server* in the menu with `host:27500`. (Windows warns about an unknown
   publisher: More info > Run anyway.)
 - `paper-arena-server-linux-x86_64.tar.gz`: unpack on the server, `docker compose up -d`, open UDP port
-  27500. It rotates the maps castle, western, sand2 and jungle in 10 minute rounds (the player with the
+  27500. It rotates the maps atoll, bastion, tanker, launchpad and treehouse in 10 minute rounds (the player with the
   most frags wins the round) and fills up to 6 players with bots while humans play. `MAPS`,
   `ROUND_TIME` and `MIN_PLAYERS` in a `.env` file change that; `README.txt` inside has the rest.
   The server sends the gameplay values of `data/tuning.json` to every player.
@@ -55,8 +55,8 @@ The dedicated server is written in D (openD) and lives in `server/` (see `server
 
 ```
 cd server && dub build
-./paper_server --level ../levels/arena_01.level [--port 27500] [--rules ../data/tuning.json]
-./paper_server --level ../levels/castle.level,../levels/jungle.level --round-time 600 \
+./paper_server --level ../levels/atoll.level [--port 27500] [--rules ../data/tuning.json]
+./paper_server --level ../levels/atoll.level,../levels/tanker.level --round-time 600 \
     --min-players 6 --bot-cmd "godot --headless --path .. -- --connect 127.0.0.1:{port} --net-bot --name {name}"
 ```
 
@@ -91,7 +91,12 @@ Levels are grids of cells built **layer by layer** (1 m x 1 m cells, 0.5 m layer
 Blockbench models: `levels/*.level`, format in `docs/level_format.md`. The game, the editor and the
 server all read the same file.
 
-Open the editor from the main menu (**Level editor**) or with `godot --path . -- --edit levels/arena_01.level`.
+The five maps (Sky Atoll, Bastion, Tanker, Launch Site, Treehouse: 100 x 100 m, symmetric for teams) and
+their models come from `tools/make_<map>.py` (shared code: `tools/mapgen.py`; run e.g.
+`python3 tools/make_tanker.py`, then bake the nav). Rerunning a script overwrites editor changes to that map.
+`movement_lab` is a test map for movement.
+
+Open the editor from the main menu (**Level editor**) or with `godot --path . -- --edit levels/atoll.level`.
 It works like Tiled with layers – build a slice, go one layer up, build the next:
 
 - **Layer view** (middle): the current layer from above. The layers below shine through dimmed, so you
@@ -120,7 +125,7 @@ Movement and the grid fit together: 0.5 m steps you walk up, 1 m needs a jump, 1
 Bots follow a navigation graph `levels/<name>.nav`. Bake it after changing a level:
 
 ```
-godot --headless --path . --fixed-fps 120 -- --bake-nav levels/arena_01.level
+godot --headless --path . --fixed-fps 120 -- --bake-nav levels/atoll.level
 ```
 
 The baker puts points on every walkable surface and tests every nearby pair with real fighters
@@ -254,7 +259,7 @@ buttons), Monocraft with Victor Mono as fallback, and 9-slice frames with a 1 ar
 
 Theme variations: `AccentButton` (amber, dark text), `Caption` (dim label), `Heading`.
 Screenshots: `godot --path . --script res://scripts/dev/menu_shot.gd -- --out DIR` (title screen) and
-`godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/ui_shot.gd --out DIR`
+`godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/ui_shot.gd --out DIR`
 (HUD, Esc menu, options, crosshair editor, Feel Studio).
 
 ## Code map

@@ -1,0 +1,189 @@
+{
+ "meta": {
+  "format_version": "4.10",
+  "model_format": "free",
+  "box_uv": false
+ },
+ "name": "bush",
+ "resolution": {
+  "width": 64,
+  "height": 64
+ },
+ "elements": [
+  {
+   "name": "a",
+   "uuid": "7debf8f6-3061-499b-a5be-a4137617e5ec",
+   "type": "cube",
+   "from": [
+    -16.0,
+    0.0,
+    -12.0
+   ],
+   "to": [
+    16.0,
+    18.0,
+    12.0
+   ],
+   "origin": [
+    0.0,
+    9.0,
+    0.0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      16.0,
+      9.0
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      16.0,
+      9.0
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      12.0,
+      9.0
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      12.0,
+      9.0
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      16.0,
+      12.0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      16.0,
+      12.0
+     ],
+     "texture": 0
+    }
+   }
+  },
+  {
+   "name": "b",
+   "uuid": "6efd6514-3c2b-4d6c-89a8-f4b611088850",
+   "type": "cube",
+   "from": [
+    -10.0,
+    6.0,
+    -14.0
+   ],
+   "to": [
+    12.0,
+    20.0,
+    10.0
+   ],
+   "origin": [
+    1.0,
+    13.0,
+    -2.0
+   ],
+   "faces": {
+    "north": {
+     "uv": [
+      0,
+      0,
+      11.0,
+      7.0
+     ],
+     "texture": 0
+    },
+    "south": {
+     "uv": [
+      0,
+      0,
+      11.0,
+      7.0
+     ],
+     "texture": 0
+    },
+    "east": {
+     "uv": [
+      0,
+      0,
+      12.0,
+      7.0
+     ],
+     "texture": 0
+    },
+    "west": {
+     "uv": [
+      0,
+      0,
+      12.0,
+      7.0
+     ],
+     "texture": 0
+    },
+    "up": {
+     "uv": [
+      0,
+      0,
+      11.0,
+      12.0
+     ],
+     "texture": 0
+    },
+    "down": {
+     "uv": [
+      0,
+      0,
+      11.0,
+      12.0
+     ],
+     "texture": 0
+    }
+   },
+   "rotation": [
+    0,
+    35,
+    0
+   ]
+  }
+ ],
+ "outliner": [
+  "7debf8f6-3061-499b-a5be-a4137617e5ec",
+  "6efd6514-3c2b-4d6c-89a8-f4b611088850"
+ ],
+ "textures": [
+  {
+   "name": "leaves.png",
+   "id": "0",
+   "width": 64,
+   "height": 64,
+   "uv_width": 64,
+   "uv_height": 64,
+   "mode": "bitmap",
+   "saved": true,
+   "uuid": "71733193-e29a-4056-a1df-ebc839f1f5c9",
+   "source": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAABNklEQVR4nO2WsQkDQQwE9Qdu4ytw7kLcipt07m4cvCM9i/CHYhexlxxo5OTgPbPtr+fxuN/i/flGPTmfzFdEnEs5zJM/msxXXcbXwTOVr/oy+Go4n8q3/fU8opyrb2YiXznAG7+Z6fz8E6wHZ5P5wpf693LT+arD+lrTuTvg6mVUPN3N3QHugND2dDd3B7A9zObugLqk5ulu7g5ge5jN3QE5wFvJ093cHcD2MJu7A+qSmqe7uTuA7WE2dwfkAG8lT3dzdwDbw2zuDqhLap7u5u4AtofZ3B2QA7yVPN3N3QFsD7O5O6AuqXm6m7sD2B5mc3dADvBW8nQ3dwewPczm7oC6pObpbu4OYHuYzd0BOcBbydPd3B3A9jCbuwPqkpqnu7k7gO1hNncH5ABvJU93c3cA28Ns/gPyICyrF7Na9gAAAABJRU5ErkJggg=="
+  }
+ ]
+}

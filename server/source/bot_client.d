@@ -1,6 +1,6 @@
 /// paper_bot: protocol test client for paper_server (dub configuration "client").
 ///
-///   paper_bot --port 27500 --level ../levels/arena_01.level --rules rules.json   runs the full scenario, exit 1 on failure
+///   paper_bot --port 27500 --level ../levels/atoll.level --rules rules.json   runs the full scenario, exit 1 on failure
 ///   paper_bot --port 27500 --idle 10 [--name Bob] [--loss 0.3]                   connects, logs messages, idles
 module bot_client;
 
@@ -343,7 +343,7 @@ void scenario(ushort port, string levelPath, string rulesPath, double loss) {
     auto b = new Bot("Bob", 5, port, loss, loss);
     bots = [a];
     waitFor(() => a.accepted, 2000, "A ACCEPT");
-    check(a.levelName == "arena_01", "level name " ~ a.levelName);
+    check(a.levelName == "atoll", "level name " ~ a.levelName);
     check(a.levelHash == levelHash, format("level hash %08x, file %08x", a.levelHash, levelHash));
     check(a.rulesJson == rulesText, "rules JSON differs from the file");
     ok("ACCEPT id %s, level %s, hash %08x, rules %s bytes", a.id, a.levelName, a.levelHash, a.rulesJson.length);
@@ -580,7 +580,7 @@ int main(string[] args) {
     import std.getopt;
     t0 = MonoTime.currTime;
     ushort port = DEFAULT_PORT;
-    string level = "../levels/arena_01.level", rules;
+    string level = "../levels/atoll.level", rules;
     double loss = 0.3;
     int idle = 0;
     string name = "Bot";

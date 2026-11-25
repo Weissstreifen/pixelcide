@@ -72,7 +72,7 @@ func _ready() -> void:
 	if start == "":
 		var cfg := ConfigFile.new()
 		cfg.load("user://editor.cfg")
-		start = cfg.get_value("editor", "last", "res://levels/arena_01.level")
+		start = cfg.get_value("editor", "last", "res://levels/atoll.level")
 	if start != "" and not start.begins_with("res://") and not start.is_absolute_path():
 		start = "res://" + start
 	if not open_level(start):

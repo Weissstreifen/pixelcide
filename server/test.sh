@@ -34,14 +34,14 @@ cat > "$TMP/rules.json" <<'JSON'
 JSON
 
 echo "== server on UDP $PORT"
-./paper_server --level ../levels/arena_01.level --port "$PORT" --rules "$TMP/rules.json" > "$TMP/server.log" 2>&1 &
+./paper_server --level ../levels/atoll.level --port "$PORT" --rules "$TMP/rules.json" > "$TMP/server.log" 2>&1 &
 SERVER_PID=$!
 sleep 0.3
 kill -0 "$SERVER_PID" || { cat "$TMP/server.log"; echo "server did not start"; exit 1; }
 
 echo "== scenario"
 status=0
-./paper_bot --port "$PORT" --level ../levels/arena_01.level --rules "$TMP/rules.json" --loss 0.3 || status=$?
+./paper_bot --port "$PORT" --level ../levels/atoll.level --rules "$TMP/rules.json" --loss 0.3 || status=$?
 
 kill -INT "$SERVER_PID"
 wait "$SERVER_PID" || true

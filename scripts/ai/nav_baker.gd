@@ -4,7 +4,7 @@ extends Node
 ## waypoints and jump pads), then tests every nearby pair with real fighters and the real movement code
 ## (NavManeuver: walk, then jump, then duck jump). Only links a fighter actually made are kept.
 ##
-## Run: godot --headless --path . --fixed-fps 120 -- --bake-nav levels/arena_01.level
+## Run: godot --headless --path . --fixed-fps 120 -- --bake-nav levels/atoll.level
 ## (--fixed-fps makes the test runs go as fast as the machine can simulate them.)
 
 const SPACING := 4.0          # grid spacing of points on big surfaces

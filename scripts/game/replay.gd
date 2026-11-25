@@ -120,7 +120,7 @@ func _snapshot() -> Dictionary:
 	var ps := []
 	for n in g.get_children():
 		var kind := ""
-		var src: Fighter = null
+		var src: Variant = null   # untyped: the shooter may have left (a freed instance)
 		if n is Bolt:
 			kind = "bolt"
 			src = n.shooter
@@ -134,7 +134,7 @@ func _snapshot() -> Dictionary:
 			kind = "grenade"
 			src = n.thrower
 		if kind != "":
-			var oid := src.get_instance_id() if is_instance_valid(src) else 0
+			var oid: int = src.get_instance_id() if is_instance_valid(src) else 0
 			ps.append([kind, n.global_position, n.get_instance_id(), oid, n is Bolt and n.stuck])
 	var fr := {"t": _t, "f": fs, "p": ps, "e": _events}
 	_events = []

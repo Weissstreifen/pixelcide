@@ -107,6 +107,21 @@ LevelInfo loadLevelInfo(string path, out string warning) {
     return li;
 }
 
+/// A running vote (/bot add, /bot remove <name>): every human player gets the question; it passes as soon as
+/// more than half of them said yes, fails when that can't happen any more or after VOTE_MS.
+struct Vote {
+    bool active;
+    ubyte id;
+    string action;                   // "bot add", "bot remove"
+    string target;                   // the bot's name for "bot remove"
+    long endsAt;
+    ubyte[] voters;                  // the humans on the server when it started
+    bool[ubyte] answers;             // voter -> yes
+}
+
+enum long VOTE_MS = 20_000;
+static immutable string[] KNOWN_COMMANDS = ["bot"];
+
 struct BotProc {
     import std.process : Pid;
     Pid pid;
@@ -185,6 +200,13 @@ final class Server {
     BotProc[] botProcs;
     long lastBotCheck, lastBotSpawn;
     size_t botNameIndex;
+    int botDelta;                    // bots added (+) / removed (-) by votes, on top of minPlayers
+
+    // chat commands (/bot ...): only the ones in `commands` (--commands, SERVER_COMMANDS), never on ranked servers
+    string[] commands;
+    bool ranked;
+    Vote vote;
+    ubyte voteSeq;
 
     this(LevelInfo level, Rules rules, ushort port, int maxPlayers) {
         this.level = level;
@@ -302,6 +324,7 @@ final class Server {
         // match restart
         if (matchOver && t >= restartAt) restartMatch();
         if (t - lastBotCheck >= 1000) { lastBotCheck = t; manageBots(t); }
+        if (vote.active) checkVote(t);
         // one DATA per client: unacked reliables + PONGs + SNAPSHOT
         foreach (c; slots) {
             if (c is null) continue;
@@ -585,9 +608,17 @@ final class Server {
         case Msg.chat: {
             auto text = r.str8();
             if (!r.ok) return;
+            if (text.length > 1 && text[0] == '/') { command(c, text.idup); break; }
             Writer w;
             w.u8(Msg.sChat); w.u8(c.id); w.str8(text);
             broadcast(w.buf.idup);
+            break;
+        }
+        case Msg.vote: {
+            auto id = r.u8();
+            auto yes = r.u8();
+            if (!r.ok) return;
+            if (vote.active && vote.id == id) castVote(c, yes != 0);
             break;
         }
         case Msg.name: {
@@ -825,11 +856,12 @@ final class Server {
             else alive ~= b;
         }
         botProcs = alive;
-        if (minPlayers <= 0 || botCmd.length == 0) return;
+        if (botCmd.length == 0) return;
         size_t humans, bots;
         foreach (c; slots) if (c !is null) { if (c.isBot) bots++; else humans++; }
-        size_t want = humans == 0 ? 0 : min(cast(size_t) max(0, minPlayers - cast(int) humans),
-            slots.length > humans ? slots.length - humans : 0);
+        if (humans == 0) botDelta = 0;   // an empty server forgets the votes
+        int base = max(0, minPlayers - cast(int) humans) + botDelta;
+        size_t want = humans == 0 ? 0 : min(cast(size_t) max(0, base), slots.length > humans ? slots.length - humans : 0);
         // processes started but not joined yet count as coming
         size_t joinedProcs;
         foreach (ref b; botProcs) foreach (c; slots) if (c !is null && c.isBot && c.name == b.name) { joinedProcs++; break; }
@@ -875,6 +907,147 @@ final class Server {
             log("cannot start a bot (%s): %s", args.length ? args[0] : "?", e.msg);
             lastBotSpawn = now() + 30_000;   // don't retry every second
         }
+    }
+
+    // ------------------------------------------------------------------------------------- commands + votes
+
+    /// A server line to one player (CHAT from NONE).
+    void tell(Client c, string text) {
+        Writer w;
+        w.u8(Msg.sChat); w.u8(NONE); w.str8(text);
+        send(c, w.buf.idup);
+    }
+
+    void tellAll(string text) {
+        Writer w;
+        w.u8(Msg.sChat); w.u8(NONE); w.str8(text);
+        broadcast(w.buf.idup);
+    }
+
+    bool commandOn(string name) {
+        import std.algorithm : canFind;
+        return !ranked && commands.canFind(name);
+    }
+
+    /// A chat line starting with "/": /bot add, /bot remove <name>, /yes, /no, /help.
+    void command(Client c, string text) {
+        import std.array : split;
+        import std.string : toLower, strip, join;
+        if (c.isBot) return;
+        auto words = text[1 .. $].strip.split;
+        if (words.length == 0) return;
+        auto cmd = words[0].toLower;
+        if (cmd == "yes" || cmd == "no") {
+            if (vote.active) castVote(c, cmd == "yes");
+            else tell(c, "no vote is running");
+            return;
+        }
+        if (cmd == "help") {
+            if (ranked) tell(c, "ranked server: no commands");
+            else if (commands.length == 0) tell(c, "this server has no commands");
+            else tell(c, "commands: " ~ (commandOn("bot") ? "/bot add, /bot remove <name> (votes)" : ""));
+            return;
+        }
+        if (!commandOn(cmd)) {
+            tell(c, ranked ? "ranked server: no commands" : "/" ~ cmd ~ " is not on for this server");
+            return;
+        }
+        if (cmd == "bot") {
+            auto sub = words.length > 1 ? words[1].toLower : "";
+            if (botCmd.length == 0) { tell(c, "this server can't start bots"); return; }
+            if (sub == "add") {
+                size_t used;
+                foreach (o; slots) if (o !is null) used++;
+                if (used >= slots.length) { tell(c, "the server is full"); return; }
+                startVote(c, "bot add", "", "Add a bot?");
+            } else if (sub == "remove" && words.length > 2) {
+                auto want = words[2 .. $].join(" ").toLower;
+                Client bot;
+                foreach (o; slots) if (o !is null && o.isBot && plainName(o.name).toLower == want) bot = o;
+                if (bot is null) { tell(c, "no bot called " ~ words[2 .. $].join(" ")); return; }
+                startVote(c, "bot remove", bot.name, "Remove " ~ plainName(bot.name) ~ "?");
+            } else {
+                tell(c, "/bot add  or  /bot remove <name>");
+            }
+        }
+    }
+
+    void startVote(Client by, string action, string target, string question) {
+        if (vote.active) { tell(by, "a vote is already running"); return; }
+        vote = Vote.init;
+        vote.active = true;
+        vote.id = ++voteSeq;
+        vote.action = action;
+        vote.target = target;
+        vote.endsAt = now() + VOTE_MS;
+        foreach (o; slots) if (o !is null && !o.isBot) vote.voters ~= o.id;
+        log("vote #%s by #%s \"%s\": %s%s (%s voters)", vote.id, by.id, by.name, action,
+            target.length ? " " ~ plainName(target) : "", vote.voters.length);
+        Writer w;
+        w.u8(Msg.sVote); w.u8(vote.id); w.u8(by.id); w.str8(question); w.u8(cast(ubyte)(VOTE_MS / 1000));
+        broadcast(w.buf.idup);
+        vote.answers[by.id] = true;   // asking is a yes
+        checkVote(now());
+    }
+
+    void castVote(Client c, bool yes) {
+        import std.algorithm : canFind;
+        if (!vote.voters.canFind(c.id) || (c.id in vote.answers)) return;
+        vote.answers[c.id] = yes;
+        checkVote(now());
+    }
+
+    /// Passes when more than half of the voters (still here) said yes; fails when that can't happen any more,
+    /// or when the time is up.
+    void checkVote(long t) {
+        ubyte[] here;
+        foreach (id; vote.voters) if (id < slots.length && slots[id] !is null) here ~= id;
+        vote.voters = here;
+        size_t yes, no;
+        foreach (id; here) if (auto a = id in vote.answers) { if (*a) yes++; else no++; }
+        size_t need = here.length / 2 + 1;
+        bool passed = yes >= need;
+        bool failed = !passed && (here.length == 0 || no > here.length - need || t >= vote.endsAt);
+        if (!passed && !failed) return;
+        vote.active = false;
+        Writer w;
+        w.u8(Msg.sVoteEnd); w.u8(vote.id); w.u8(passed ? 1 : 0); w.u8(cast(ubyte) yes); w.u8(cast(ubyte) no);
+        broadcast(w.buf.idup);
+        log("vote #%s %s (%s yes, %s no of %s)", vote.id, passed ? "passed" : "failed", yes, no, here.length);
+        if (passed) runVote();
+    }
+
+    void runVote() {
+        import std.process : kill;
+        if (vote.action == "bot add") {
+            botDelta = min(botDelta + 1, cast(int) slots.length);
+            lastBotSpawn = 0;
+            lastBotCheck = 0;   // start it at the next tick
+            tellAll("vote passed: a bot joins");
+        } else if (vote.action == "bot remove") {
+            Client bot;
+            foreach (o; slots) if (o !is null && o.isBot && o.name == vote.target) bot = o;
+            if (bot is null) { tellAll("vote passed, but the bot is gone already"); return; }
+            botDelta = max(botDelta - 1, -cast(int) slots.length);
+            foreach (ref b; botProcs) if (b.name == bot.name) { try kill(b.pid); catch (Exception) {} }
+            tellAll("vote passed: " ~ plainName(bot.name) ~ " leaves");
+            dropClient(bot, "voted out", true);
+        }
+    }
+
+    /// A name without BBCode tags and without the " (bot)" mark: "Rex".
+    static string plainName(string n) {
+        import std.string : strip, endsWith;
+        string o;
+        bool tag;
+        foreach (ch; n) {
+            if (ch == '[') tag = true;
+            else if (ch == ']') tag = false;
+            else if (!tag) o ~= ch;
+        }
+        o = o.strip;
+        if (o.endsWith("(bot)")) o = o[0 .. $ - 5].strip;
+        return o;
     }
 
     /// The name a bot joins with (exactly what the client sends: already clean BBCode).

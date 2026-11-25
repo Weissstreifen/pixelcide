@@ -1,0 +1,10 @@
+# name x y z yaw pitch (feet, degrees)
+00_aerial -46 34 46 -45 -30
+01_low 60 10 -14 104 -6
+02_pad_stairs 0 0.05 -26 180 14
+03_tower_top 9 28.05 -9 -135 -25
+04_trench -18 0.05 0 -90 2
+05_hangar 4 0.05 -40 180 4
+06_bunker_roof -26 3.05 -20 -135 0
+07_from_below -55 -22 55 -45 22
+08_fence -24 1.7 -24 -135 -4

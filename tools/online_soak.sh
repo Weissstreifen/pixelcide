@@ -3,11 +3,11 @@
 # then the kills from the server log. Compare with the offline soak (same level, same number of bots):
 #   godot --headless --path . --fixed-fps 120 --quit-after 7200 -- --level levels/<map>.level --soak --mute
 #
-#   tools/online_soak.sh [level=arena_01] [bots=5] [seconds=60] [port=27890]
+#   tools/online_soak.sh [level=atoll] [bots=5] [seconds=60] [port=27890]
 # Needs server/paper_server (cd server && dub build). Logs go to a temp dir that is printed at the end.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-LEVEL=${1:-arena_01}; N=${2:-5}; T=${3:-60}; PORT=${4:-27890}
+LEVEL=${1:-atoll}; N=${2:-5}; T=${3:-60}; PORT=${4:-27890}
 OUT=$(mktemp -d)
 server/paper_server --level "levels/$LEVEL.level" --port "$PORT" --rules data/tuning.json > "$OUT/server.log" 2>&1 &
 SERVER=$!

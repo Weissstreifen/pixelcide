@@ -163,7 +163,7 @@ static func level_path() -> String:
 	if p == "":
 		p = str(launch.get("level", ""))
 	if p == "":
-		return "res://levels/arena_01.level"
+		return "res://levels/atoll.level"
 	if p.is_relative_path() and not p.begins_with("res://"):
 		p = "res://" + p
 	return p
@@ -235,6 +235,49 @@ func add_remote(p_name: String, color: int) -> Fighter:
 	return _make_fighter(p_name, color)
 
 
+# =========================================================================== bots (offline: /bot add, /bot remove)
+
+var _bot_delta := 0   # bots added (+) / removed (-) with /bot offline; kept when the match restarts
+
+
+## Offline: one more bot (a free name, a free color), spawned right away. Returns its name ("" = none left).
+func add_bot() -> String:
+	if net:
+		return ""
+	var used := fighters.map(func(f: Fighter) -> String: return PlayerName.plain(f.display_name))
+	var k := 0
+	while k < BOT_NAMES.size() and BOT_NAMES[k] in used:
+		k += 1
+	if k >= BOT_NAMES.size():
+		return ""
+	var b := _make_fighter(BOT_NAMES[k], k + 1)
+	var bc := BotController.new()
+	b.add_child(bc)
+	bc.attach(b)
+	_spawn(b)
+	_bot_delta += 1
+	return BOT_NAMES[k]
+
+
+## Offline: takes the bot called `bot_name` (any case) out of the match. Returns its name ("" = no such bot).
+func remove_bot(bot_name: String) -> String:
+	if net:
+		return ""
+	for f in fighters:
+		var n := PlayerName.plain(f.display_name)
+		if f.controller is BotController and n.to_lower() == bot_name.strip_edges().to_lower():
+			_respawns = _respawns.filter(func(e: Array) -> bool: return e[0] != f)
+			remove_fighter(f)
+			_bot_delta -= 1
+			return n
+	return ""
+
+
+func bot_names() -> Array:
+	return fighters.filter(func(f: Fighter) -> bool: return f.controller is BotController) \
+		.map(func(f: Fighter) -> String: return PlayerName.plain(f.display_name))
+
+
 func remove_fighter(f: Fighter) -> void:
 	clear_stuck_bolts(f)
 	fighters.erase(f)
@@ -272,6 +315,7 @@ func restart() -> void:
 	var n := Tuning.i("bots.count")
 	if level.data and level.data.bots >= 0:
 		n = level.data.bots   # the level says how many (e.g. none in Movement Lab)
+	n = clampi(n + _bot_delta, 0, BOT_NAMES.size())   # plus / minus the bots added / removed with /bot
 	for k in n:
 		var b := _make_fighter(BOT_NAMES[k % BOT_NAMES.size()], k + 1)
 		var bc := BotController.new()

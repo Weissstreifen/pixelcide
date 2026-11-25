@@ -1,7 +1,8 @@
 class_name GameConsole
 extends CanvasLayer
 ## The drop-down console (like the old Jedi Knight games): the key left of 1 (^ / ~) slides it down from the
-## top, T opens it ready to chat. It keeps the history of the match: chat, kills, joins, server messages.
+## top, T opens it ready to chat. It keeps the chat's history: chat, server messages, joins and leaves (the kills
+## stay in the kill feed).
 ## Typing a line and Enter says it to everyone (online) - lines starting with / are commands:
 ##   /name <name>   your name, BBCode allowed ([color=#ff004d]..[/color], [rainbow].., [wave]..)
 ##   /clear  /help  /quit
@@ -59,7 +60,7 @@ func _ready() -> void:
 	row.add_child(_input)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
-	add_line("[color=#83769c]Console: chat, kills and messages. ^ opens and closes it, T to chat, /help for commands.[/color]")
+	add_line("[color=#83769c]Console: chat and server messages. ^ opens and closes it, T to chat, /help for commands.[/color]")
 
 
 func _layout() -> void:
@@ -145,7 +146,7 @@ func _submit(text: String) -> void:
 	if g and g.net:
 		g.net.send_chat(text)   # the server sends it back to everyone, us included
 	elif g:
-		add_line("%s[color=#c2c3c7]:[/color] %s" % [g.player.display_name, PlayerName.clean(text, 200)])
+		g.hud.chat("%s[color=#c2c3c7]:[/color] %s" % [g.player.display_name, PlayerName.clean(text, 200)])
 
 
 func _command(text: String) -> void:
@@ -157,11 +158,36 @@ func _command(text: String) -> void:
 				add_line("[color=#ff77a8]/name <name> - BBCode works: [lb]color=#29adff[rb]Blue[lb]/color[rb], [lb]rainbow[rb]..[lb]/rainbow[rb], [lb]wave[rb]..[lb]/wave[rb][/color]")
 				return
 			Game.instance.set_player_name(arg)
+		"/bot":
+			# offline: right away (you are the only player); online the server asks everyone (a vote)
+			var g := Game.instance
+			if g and g.net:
+				g.net.send_chat(text)
+				return
+			var words := arg.split(" ", false, 1)
+			var sub := words[0].to_lower() if words.size() > 0 else ""
+			if g and sub == "add":
+				var n := g.add_bot()
+				g.hud.chat(PlayerName.esc(n + " joined") if n != "" else "[color=#ff77a8]no more bot names free[/color]")
+			elif g and sub == "remove" and words.size() > 1:
+				var gone := g.remove_bot(words[1])
+				if gone != "":
+					g.hud.chat(PlayerName.esc(gone + " left"))
+				else:
+					add_line("[color=#ff77a8]no bot called %s - bots: %s[/color]" % [PlayerName.esc(words[1]), PlayerName.esc(", ".join(g.bot_names()))])
+			else:
+				add_line("[color=#ff77a8]/bot add  or  /bot remove <name>   (bots: %s)[/color]" % PlayerName.esc(", ".join(g.bot_names()) if g else ""))
 		"/clear":
 			_log.clear()
 		"/quit":
 			get_tree().quit()
 		"/help":
-			add_line("[color=#ffec27]Enter[/color] says the line to everyone.  [color=#ffec27]/name <name>[/color] (BBCode: color, rainbow, wave, shake, pulse, b, i)  [color=#ffec27]/clear  /quit[/color]")
+			add_line("[color=#ffec27]Enter[/color] says the line to everyone.  [color=#ffec27]/name <name>[/color] (BBCode: color, rainbow, wave, shake, pulse, b, i)  [color=#ffec27]/bot add, /bot remove <name>  /clear  /quit[/color]")
+			if Game.instance and Game.instance.net:
+				Game.instance.net.send_chat(text)   # the server lists its own commands (/bot ...)
 		_:
-			add_line("[color=#ff77a8]unknown command %s - /help[/color]" % PlayerName.esc(parts[0]))
+			# online, other commands go to the server (/bot add, /bot remove <name>, /yes, /no)
+			if Game.instance and Game.instance.net:
+				Game.instance.net.send_chat(text)
+			else:
+				add_line("[color=#ff77a8]unknown command %s - /help[/color]" % PlayerName.esc(parts[0]))

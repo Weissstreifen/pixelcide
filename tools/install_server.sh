@@ -19,19 +19,19 @@
 #   --package FILE   install a server package from the Forgejo release instead of building from source
 #   --user NAME      the user that owns and runs the server (default: ecsomie)
 #   --dir PATH       install here instead of /home/<user>/pixel_shooter_server
-#   --maps LIST      map rotation of a new install (default castle,western,sand2,jungle; .env is kept)
+#   --maps LIST      map rotation of a new install (default atoll,bastion,tanker,launchpad,treehouse; .env is kept)
 #   --port PORT      UDP port of a new install (default 27500; an existing .env is kept)
 #   --open-firewall  also allow the UDP port in ufw, if ufw is active (needs sudo)
 #   --no-pull        build from the checkout as it is (no git pull)
 #
-# The settings in <dir>/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS) survive updates; levels, rules (the gameplay
+# The settings in <dir>/.env (MAPS, ROUND_TIME, MIN_PLAYERS, PORT, MAX_PLAYERS, SERVER_COMMANDS) survive updates; levels, rules (the gameplay
 # values of data/tuning.json) and the server itself are replaced.
 set -euo pipefail
 
 PACKAGE=""
 OWNER="ecsomie"
 DIR=""
-MAPS="castle,western,sand2,jungle"
+MAPS="atoll,bastion,tanker,launchpad,treehouse"
 PORT="27500"
 OPEN_FW=0
 PULL=1
@@ -106,7 +106,8 @@ else
     cp -r "$REPO/server/source" "$NEW/src/server/"
     cp -r "$REPO/common/source" "$NEW/src/common/"
     cp "$REPO/server/package/Dockerfile.source" "$NEW/Dockerfile"
-    cp "$REPO/server/package/docker-compose.yml" "$REPO/server/package/README.txt" "$REPO/server/package/bot.sh" "$NEW/"
+    cp "$REPO/server/package/docker-compose.yml" "$REPO/server/package/README.txt" "$REPO/server/package/bot.sh" \
+        "$REPO/server/package/.env.example" "$NEW/"
     # the game, for the bot clients (the image downloads the Godot binary and imports the project)
     mkdir -p "$NEW/src/game/tools"
     cp -r "$REPO/project.godot" "$REPO/icon.svg" "$REPO/scenes" "$REPO/scripts" "$REPO/assets" "$REPO/levels" \
@@ -122,7 +123,7 @@ mkdir -p "$DIR"
 rm -rf "$DIR/levels" "$DIR/rules" "$DIR/src" "$DIR/paper_server" "$DIR/game" "$DIR/bot.sh"
 cp -r "$NEW/." "$DIR/"
 if [ ! -f "$DIR/.env" ]; then
-    printf 'MAPS=%s\nROUND_TIME=600\nMIN_PLAYERS=6\nPORT=%s\nMAX_PLAYERS=16\n' "$MAPS" "$PORT" > "$DIR/.env"
+    printf 'MAPS=%s\nROUND_TIME=600\nMIN_PLAYERS=6\nPORT=%s\nMAX_PLAYERS=16\n# chat commands (comma separated, empty = none), e.g. bot: /bot add, /bot remove <name> by vote\nSERVER_COMMANDS=\n' "$MAPS" "$PORT" > "$DIR/.env"
     say "New settings: $DIR/.env (MAPS=$MAPS, PORT=$PORT)"
 else
     # older installs: LEVEL (one map) became MAPS (the rotation), plus rounds and bots
@@ -131,6 +132,20 @@ else
         printf 'MAPS=%s\nROUND_TIME=600\nMIN_PLAYERS=6\n' "$MAPS" >> "$DIR/.env"
         say "Settings updated: map rotation MAPS=$MAPS, 10 min rounds, bots up to 6 players ($DIR/.env)"
     fi
+    # SERVER_COMMANDS (chat commands) is new: off unless set
+    if ! grep -q '^SERVER_COMMANDS=' "$DIR/.env"; then
+        printf '# chat commands (comma separated, empty = none), e.g. bot: /bot add, /bot remove <name> by vote\nSERVER_COMMANDS=\n' >> "$DIR/.env"
+        say "Settings: added SERVER_COMMANDS= (chat commands off) to $DIR/.env"
+    fi
+    # a rotation naming maps that no longer exist (the old castle, western, ...): the current default
+    OLD_MAPS=$(grep -E '^MAPS=' "$DIR/.env" | cut -d= -f2)
+    for m in ${OLD_MAPS//,/ }; do
+        if [ ! -f "$DIR/levels/$m.level" ]; then
+            sed -i "s/^MAPS=.*/MAPS=$MAPS/" "$DIR/.env"
+            say "Map rotation updated: $OLD_MAPS -> $MAPS (a map was removed)"
+            break
+        fi
+    done
     say "Keeping the settings in $DIR/.env"
 fi
 [ "$ME" = "root" ] && chown -R "$OWNER:$(id -gn "$OWNER")" "$DIR"
