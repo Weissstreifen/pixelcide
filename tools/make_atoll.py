@@ -432,7 +432,7 @@ def pickup(x, z, kind, y=None):
 
 obj(f"pickup 0 {LH_TOP:g} 4.35 weapon:rocket")          # on the lighthouse gallery
 pickup(DECKS[0][0] + 0.5, DECK_Z, "weapon:saw", y=1.0)   # inside the huts
-pickup(TOWERS[0][0], TOWERS[0][1], "weapon:crossbow", y=4.5)   # on the watchtowers
+pickup(TOWERS[0][0], TOWERS[0][1], "weapon:rocket", y=4.5)   # on the watchtowers
 pickup(0.0, -28.0, "health")                             # basin floors
 pickup(deck_x - 13.0, DECK_Z, "grenade", y=1.0)          # dock ends, out over the void
 pickup(-19.0, 7.0, "health")                             # on the rises

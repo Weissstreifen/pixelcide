@@ -124,7 +124,7 @@ lv.model("bush.bbmodel", -18.0, -2.0, 0)
 
 # ---------------------------------------------------------------- items, spawns
 lv.pickup(3.5, 0, "weapon:rocket", y=CH, pair=False)            # on the chapel roof
-lv.pickup(TC, -TC, "weapon:crossbow", y=TOWER_H)                 # two tower roofs
+lv.pickup(TC, -TC, "weapon:rocket", y=TOWER_H)                 # two tower roofs
 lv.pickup(-TC, -TC, "grenade", y=TOWER_H)                        # the other two
 lv.pickup(0.0, -(W - 1.5), "weapon:saw")                         # in the gate passages
 lv.pickup(-14.0, -14.0, "health")

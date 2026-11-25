@@ -201,7 +201,7 @@ lv.pad(PAD_HALF + 1.5, 0.0, (-5.0, 18, 0), y=0.0)                     # trench m
 
 # items
 lv.pickup(0.0, 0.0, "weapon:rocket", y=0.0, pair=False)              # in the flame trench, under the rocket
-lv.pickup(tx, tz - 2.5, "weapon:crossbow", y=PAD_H + DECKS[2])       # tower top decks
+lv.pickup(tx, tz - 2.5, "weapon:rocket", y=PAD_H + DECKS[2])       # tower top decks
 lv.pickup(0.0, -40.0, "weapon:saw", y=0.0)                           # in the hangars
 lv.pickup(0.0, -41.0, "health", y=2.5)                               # hangar upper floors
 lv.pickup(-26.0, -20.0, "health", y=0.0)                             # inside the bunkers

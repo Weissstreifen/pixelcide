@@ -4036,8 +4036,8 @@ spawn 27 0 22 50.8 2
 pickup 0 14.5 4.35 weapon:rocket
 pickup -39.4769 1 -14 weapon:saw
 pickup 39.4769 1 14 weapon:saw
-pickup 21 4.5 -24 weapon:crossbow
-pickup -21 4.5 24 weapon:crossbow
+pickup 21 4.5 -24 weapon:rocket
+pickup -21 4.5 24 weapon:rocket
 pickup 0 -2.5 -28 health
 pickup -0 -2.5 28 health
 pickup -52.9769 1 -14 grenade

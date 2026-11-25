@@ -2393,7 +2393,7 @@ waypoint 0 6.5 -8
 waypoint 0 6.5 4
 waypoint 0 6.5 16
 pickup 0 6.5 -2 weapon:rocket
-pickup 0 14 36 weapon:crossbow
+pickup 0 14 36 weapon:rocket
 pickup 0 4.5 -37 weapon:saw
 pickup -27 1.5 0 health
 pickup 27 1.5 0 health

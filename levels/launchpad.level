@@ -4921,8 +4921,8 @@ pad -4 20 4 0 20 3 2 2
 pad 11.5 0 0 -5 18 0 2 2
 pad -11.5 0 -0 5 18 0 2 2
 pickup 0 0 0 weapon:rocket
-pickup 6.5 28 -9 weapon:crossbow
-pickup -6.5 28 9 weapon:crossbow
+pickup 6.5 28 -9 weapon:rocket
+pickup -6.5 28 9 weapon:rocket
 pickup 0 0 -40 weapon:saw
 pickup -0 0 40 weapon:saw
 pickup 0 2.5 -41 health

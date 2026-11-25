@@ -171,7 +171,7 @@ lv.pad(SAT[0] + 5.5, SAT[1], (-3.5, 18.5, 0), y=0.0)
 
 # items
 lv.pickup(-3.5, -1.0, "weapon:rocket", y=DECK2, pair=False)           # the lookout
-lv.pickup(SAT[0], SAT[1] - 1.5, "weapon:crossbow", y=DECK1)           # the oak platforms
+lv.pickup(SAT[0], SAT[1] - 1.5, "weapon:rocket", y=DECK1)           # the oak platforms
 lv.pickup(-20.0, 21.5, "weapon:saw", y=0.0)                           # by the campfires
 lv.pickup(-5.5, -5.5, "grenade", y=DECK1)                             # in the cabins
 lv.pickup(-27.0, -22.0, "health")                                     # in the gullies

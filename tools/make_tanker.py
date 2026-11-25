@@ -248,7 +248,7 @@ for z in (-20, -8, 4, 16):
 
 # items
 lv.pickup(0.0, -2.0, "weapon:rocket", y=DECK + 4.5, pair=False)    # the middle of the catwalk
-lv.pickup(0.0, 36.0, "weapon:crossbow", y=DECK + 12.0, pair=False) # on the bridge roof
+lv.pickup(0.0, 36.0, "weapon:rocket", y=DECK + 12.0, pair=False) # on the bridge roof
 lv.pickup(0.0, -37.0, "weapon:saw", y=DECK + 2.5, pair=False)      # on the forecastle
 lv.pickup(-27.0, 0.0, "health", y=1.5)                              # the loading platforms
 lv.pickup(-6.5, -10.0, "health", y=DECK)

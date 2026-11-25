@@ -3820,8 +3820,8 @@ pad -3.5 6 3.5 0 18 -3 2 2
 pad 29.5 0 -12 -3.5 18.5 0 2 2
 pad -29.5 0 12 3.5 18.5 0 2 2
 pickup -3.5 12 -1 weapon:rocket
-pickup 24 6 -13.5 weapon:crossbow
-pickup -24 6 13.5 weapon:crossbow
+pickup 24 6 -13.5 weapon:rocket
+pickup -24 6 13.5 weapon:rocket
 pickup -20 0 21.5 weapon:saw
 pickup 20 0 -21.5 weapon:saw
 pickup -5.5 6 -5.5 grenade
