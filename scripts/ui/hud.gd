@@ -29,7 +29,6 @@ var _score_rows: VBoxContainer
 var _score_sig := ""                       # what the rows show (rebuilt only when it changes)
 const SCORE_COLS := [340, 110, 120, 120]   # name, frags, deaths, streak (px)
 var _vignette: ColorRect
-var _hint: Label
 var _vote: PanelContainer      # a running vote (left, middle): the question, the keys, the time left
 var _vote_text: RichTextLabel
 var _vote_end_ms := 0          # when the vote runs out (its countdown)
@@ -106,8 +105,6 @@ func _ready() -> void:
 	_weapon = _label(root, 18, Control.PRESET_BOTTOM_RIGHT, Vector2(-260, -160))
 	_frags = _label(root, 22, Control.PRESET_TOP_LEFT, Vector2(24, 16))
 	_speed = _label(root, 16, Control.PRESET_TOP_LEFT, Vector2(24, 48))
-	_hint = _label(root, 18, Control.PRESET_BOTTOM_LEFT, Vector2(24, -64))
-	_hint.modulate = Color(1, 1, 1, 0.6)
 	refresh_hint()
 	_center = Label.new()
 	_center.set_anchors_preset(Control.PRESET_CENTER)
@@ -219,15 +216,11 @@ func _update_vote() -> void:
 	_vote.position.y = get_viewport().get_visible_rect().size.y * 0.5 - _vote.size.y * 0.5
 
 
-## The key hints (bottom left) with the player's current bindings.
+## The keys shown on the inventory bar, from the player's current bindings (after rebinding too).
 func refresh_hint() -> void:
-	var k := Settings.action_text
 	_slot_keys.clear()
 	for i in Weapons.IDS.size():
 		_slot_keys.append(Settings.action_text("weapon_%d" % (i + 1)).split(" / ")[0])
-	_hint.text = ("F1 Feel Studio   " if Game.studio_allowed() else "") \
-		+ "^ console   %s chat   F2 debug   F3 3rd person   %s scores\n" % [k.call("chat"), k.call("scores")] \
-		+ "%s grenade (hold = cook)   %s zoom   Esc menu" % [k.call("grenade"), k.call("alt_fire")]
 
 
 ## The inventory bar: one box per fixed slot (1 crossbow, 2 saw, 3 rocket) with its key and the weapon;

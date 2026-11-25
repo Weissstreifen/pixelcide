@@ -17,6 +17,16 @@ func _key(k: Key) -> void:
 	Input.parse_input_event(e)
 
 func _run() -> void:
+	# the test rebinds keys: keep the player's own settings file and put it back exactly at the end
+	var saved := FileAccess.get_file_as_bytes(Sfx.SETTINGS)
+	await _test()
+	var f := FileAccess.open(Sfx.SETTINGS, FileAccess.WRITE)
+	f.store_buffer(saved)
+	f.close()
+	get_tree().quit()
+
+
+func _test() -> void:
 	var g := Game.instance
 	await get_tree().create_timer(0.8).timeout
 	g.pause_menu.open()
@@ -49,7 +59,7 @@ func _run() -> void:
 	_key(KEY_ESCAPE)
 	await get_tree().create_timer(0.2).timeout
 	print("controls closed: ", not g.pause_menu._keys.visible, "  options visible: ", g.pause_menu.visible and g.pause_menu._options.visible)
-	Settings.reset_keys()
+	Settings.reset_keys()   # (only in memory for the test; the file is restored afterwards)
 	print("after reset: jump ", Settings.action_text("jump"), "   grenade ", Settings.action_text("grenade"))
 	print("back: ", g.pause_menu.back(), " options visible: ", g.pause_menu._options.visible)
 	g.pause_menu.close()
@@ -58,4 +68,4 @@ func _run() -> void:
 	g.player.select_weapon("rocket")
 	await get_tree().create_timer(1.0).timeout
 	_shot("hud")
-	get_tree().quit()
+

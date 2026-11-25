@@ -72,7 +72,7 @@ func _show_options(on: bool) -> void:
 	if on:
 		_title.text = "Options"
 	elif Game.instance:
-		_title.text = "Menu" if Game.instance.net == null else "Menu (the match goes on)"
+		_title.text = "Menu"
 
 
 ## Esc: from the options page back to the main page (true), else nothing to go back to (false).
