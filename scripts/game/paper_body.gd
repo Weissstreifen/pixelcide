@@ -153,13 +153,16 @@ func rebuild() -> void:
 	apply_pose()
 
 
-## Shows `weapon` in the hand (its pickup sprite, at char.held_weapon_scale of the body's pixel size),
-## in front of the body plane, so it is seen from the front and the back and vanishes edge-on like the body.
+## Shows `weapon` in the hand (its held sprite: assets/sprites/held_<weapon>.png, a side view; the pickup
+## sprite if there is none), at char.held_weapon_scale of the body's pixel size, in front of the body plane,
+## so it is seen from the front and the back and vanishes edge-on like the body.
 func set_held_weapon(weapon: String) -> void:
 	if weapon == _held_weapon or held == null:
 		return
 	_held_weapon = weapon
-	var sprite := "pickup_" + weapon
+	var sprite := "held_" + weapon
+	if not Tiles.exists(sprite):
+		sprite = "pickup_" + weapon
 	if weapon == "" or not Tiles.exists(sprite):
 		held.visible = false
 		return

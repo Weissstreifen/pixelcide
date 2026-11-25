@@ -17,7 +17,7 @@ func _run() -> void:
 	p.global_position = Vector3(20, 0.05, -11.2)
 	p.yaw = deg_to_rad(180)
 	p.pitch = deg_to_rad(-2)
-	var shots := [["pistol", 0.0], ["shotgun", 0.0], ["rocket", 0.0], ["crossbow", 180.0], ["sniper", 40.0], ["mg", 70.0]]
+	var shots := [["crossbow", 0.0], ["saw", 0.0], ["rocket", 0.0], ["crossbow", 180.0], ["saw", 40.0], ["rocket", 140.0]]
 	var i := 0
 	for s in shots:
 		f.weapon = s[0]
