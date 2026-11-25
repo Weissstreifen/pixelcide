@@ -1,6 +1,6 @@
 extends Node
-## Dev: one shot of each weapon at a fresh range dummy (arena_01 range), at 10 / 20 / 40 m:
-## damage dealt and kills. godot --headless --path . --fixed-fps 120 -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/weapon_test.gd
+## Dev: one shot of each weapon at a fresh range dummy (the old arena_01 range; needs a level with dummies), at 10 / 20 / 40 m:
+## damage dealt and kills. godot --headless --path . --fixed-fps 120 -- --level levels/atoll.level --mute --dev-script res://scripts/dev/weapon_test.gd
 func _ready() -> void:
 	_run.call_deferred()
 

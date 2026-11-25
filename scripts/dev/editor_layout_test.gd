@@ -1,7 +1,7 @@
 extends Node
 ## Dev: the editor layout keeps its size while the status line changes (hovering, scrolling, long object
 ## hints): the 2D and 3D views must not resize. Prints any size change.
-## godot --path . -- --edit levels/castle.level --mute --dev-script res://scripts/dev/editor_layout_test.gd
+## godot --path . -- --edit levels/atoll.level --mute --dev-script res://scripts/dev/editor_layout_test.gd
 func _ready() -> void:
 	_run.call_deferred()
 

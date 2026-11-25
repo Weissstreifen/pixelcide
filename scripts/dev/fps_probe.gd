@@ -1,6 +1,6 @@
 extends Node
 ## Dev: prints FPS and render stats for a few seconds (vsync off), then quits.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/fps_probe.gd
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/fps_probe.gd
 var _t := 0.0
 var _n := 0
 func _ready() -> void:

@@ -1,6 +1,6 @@
 extends Node
-## Dev: crossbow kills on range dummies (arena_01): pinned to the back wall, and falling over.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/pin_shot.gd --out DIR
+## Dev: crossbow kills on range dummies (the old arena_01 range; needs a level with dummies): pinned to the back wall, and falling over.
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/pin_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

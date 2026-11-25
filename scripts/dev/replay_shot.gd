@@ -1,6 +1,6 @@
 extends Node
 ## Dev: round-end replays offline: a far kill and an air shot, frag limit 2, screenshots of both replays.
-## godot --path . -- --level levels/castle.level --mute --dev-script res://scripts/dev/replay_shot.gd --out DIR
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/replay_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

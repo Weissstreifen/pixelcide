@@ -1,7 +1,7 @@
 extends Node
 ## Dev: screenshots of the Esc menu (main page, options page, controls), a test rebind, and the HUD with the
 ## inventory bar. Restores the default keys at the end.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/pause_menu_shot.gd --out DIR
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/pause_menu_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

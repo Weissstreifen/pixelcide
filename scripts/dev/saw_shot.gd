@@ -1,6 +1,6 @@
 extends Node
 ## Dev: screenshots of saw blades in flight (at eye level and from above) and the saw launcher view model.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/saw_shot.gd --out DIR
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/saw_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

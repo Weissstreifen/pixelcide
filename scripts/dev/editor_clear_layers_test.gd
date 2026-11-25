@@ -1,7 +1,7 @@
 extends Node
 ## Dev: clearing several layers at once in the editor (Shift / Ctrl + click in the layer list, then Clear),
 ## one undo step brings them all back.
-## godot --path . -- --edit levels/castle.level --mute --dev-script res://scripts/dev/editor_clear_layers_test.gd
+## godot --path . -- --edit levels/atoll.level --mute --dev-script res://scripts/dev/editor_clear_layers_test.gd
 func _ready() -> void:
 	_run.call_deferred()
 

@@ -1,7 +1,7 @@
 extends Node
 ## Dev: the saw launcher. 1) a blade at the range dummy (damage, blade gone after the hit), 2) a blade at a
 ## wall at 45 degrees (bounces), 3) a blade straight at a wall (comes back and hits the shooter).
-## godot --headless --path . --fixed-fps 120 -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/saw_test.gd
+## godot --headless --path . --fixed-fps 120 -- --level levels/atoll.level --mute --dev-script res://scripts/dev/saw_test.gd
 func _ready() -> void:
 	_run.call_deferred()
 

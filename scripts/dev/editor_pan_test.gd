@@ -1,6 +1,6 @@
 extends Node
 ## Dev: middle mouse panning in the editor's 3D view stays when the 2D view redraws (it used to snap back).
-## godot --path . -- --edit levels/castle.level --mute --dev-script res://scripts/dev/editor_pan_test.gd
+## godot --path . -- --edit levels/atoll.level --mute --dev-script res://scripts/dev/editor_pan_test.gd
 func _ready() -> void:
 	_run.call_deferred()
 

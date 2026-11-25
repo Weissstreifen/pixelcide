@@ -1,6 +1,6 @@
 extends Node
 ## Dev: the jump pad effect (yellow column, rising arrows): screenshots of the first pad of the level.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/pad_shot.gd --out DIR
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/pad_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 

@@ -1,7 +1,7 @@
 extends Node
 ## Dev: team spawns. The editor places "Spawn team 1 / 2", they survive save + load (`spawn x y z yaw team`),
 ## and the game picks spawns by squad: free for all every spawn, team 1 / 2 only their own.
-## godot --path . -- --edit levels/castle.level --mute --dev-script res://scripts/dev/team_spawn_test.gd [--out DIR]
+## godot --path . -- --edit levels/atoll.level --mute --dev-script res://scripts/dev/team_spawn_test.gd [--out DIR]
 func _ready() -> void:
 	_run.call_deferred()
 

@@ -1,6 +1,6 @@
 extends Node
 ## Dev: the in-game UI in the current theme: HUD, Esc menu, options, crosshair editor, Feel Studio, scoreboard.
-## godot --path . -- --level levels/arena_01.level --mute --dev-script res://scripts/dev/ui_shot.gd --out DIR
+## godot --path . -- --level levels/atoll.level --mute --dev-script res://scripts/dev/ui_shot.gd --out DIR
 func _ready() -> void:
 	_run.call_deferred()
 
