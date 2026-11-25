@@ -1,58 +1,56 @@
 class_name LevelEditor
-extends Control
-## Paper Arena level editor: a tile map editor with layers. You build the level one layer at a time
-## (like a 3D printer prints slices): paint blocks and ramps on the current layer, look at the 3D view
-## to see the result, go one layer up, continue. Objects (spawns, pickups, pads, ...) and Blockbench
-## models are placed on the layer they stand on.
+extends Node3D
+## Pixelcide level editor, like a sandbox game's creative mode: you fly through the real level (the
+## game's meshes, sky and models) and build with what you hold.
 ##
-## Keys: B brush, R rectangle, F fill, I pick, S select, O objects; Q / E turn the ramp (objects tool:
-## turn the selected objects 90 degrees, Shift 15); arrows nudge selected objects, Shift+PgUp / PgDn move
-## them a layer up / down, Ctrl+D duplicates them, Ctrl+C / Ctrl+V copy them (in the objects tool);
-## PgUp / PgDn (or Ctrl + wheel) change the layer; Ctrl+Z / Ctrl+Y undo / redo; Ctrl+C / Ctrl+V copy and
-## paste the selection (on the current layer, with all layers it spans); Del clears the selection or
-## deletes the selected objects; Ctrl+S save; F5 play.
+## Fly: WASD, Space up, Shift down, Ctrl faster, mouse to look. Left click breaks what you look at,
+## right click places the item in your hand, middle click picks what you look at into your hand.
+## Holding a button repeats. Tab switches the mode: single, rectangle (a flat area, on a floor or a wall),
+## box (a volume): click one corner, then the other; right click fills it, left click empties it
+## (box and rectangle erasing also remove the objects inside). 1-9 / wheel choose the hotbar slot, E opens the inventory (all blocks, models
+## and objects; click one or press 1-9 over it). R turns what you look at (ramps, models, spawns ...; Shift:
+## models by 15 degrees), F shows its properties (jump pad launch, teleporter target, model scale ...).
+## Ctrl+Z / Ctrl+Y undo / redo, Ctrl+S save, F5 play, Esc menu (open, save, new, bake nav, level name).
+##
+## What the inventory offers comes from the files (see EditorItems): a new surface_<name>.png is a new
+## block, a new .bbmodel a new model. Building past the edge of the level makes the level bigger.
 
-const TOOLS := [["brush", "Brush (B)"], ["rect", "Rectangle (R)"], ["fill", "Fill (F)"],
-	["pick", "Pick (I)"], ["select", "Select (S)"], ["object", "Objects (O)"]]
-const SHAPES := [["block", "Block"], ["ramp_n", "Ramp N"], ["ramp_e", "Ramp E"], ["ramp_s", "Ramp S"], ["ramp_w", "Ramp W"]]
-const ITEMS := ["health", "ammo", "grenade", "weapon:rocket", "weapon:crossbow"]
-const DUMMY_MODES := ["normal", "spin", "duck"]
-const UNDO_MAX := 80
+const UNDO_MAX := 200
+const REACH := 120.0
+const SPEED := 12.0
+const FAST := 3.5            # Ctrl: speed times this
+const REPEAT := 0.18         # holding a mouse button: one more action every this many seconds
+const LAYER_PICK := 1 << 10  # editor only: boxes around the objects, so you can look at them
+const MAX_SIZE := 512        # cells per axis at most (growing the level)
+const GROW_STEP := 16
+const MODES := ["single", "rectangle", "box"]
+const MAX_FILL := 2000000    # cells per rectangle / box at most
 
 var data: LevelData
 var path := ""
 var dirty := false
-var layer := 2
-var tool := "brush"
-var surface := "brick"
-var shape := "block"
-var brush_height := 1
-var object_kind := "spawn"     # spawn spawn:<team> waypoint pad dummy sign pickup:<item> model:<file>
-var selected_objects: Array[int] = []
-var selection_rect := Rect2i()
-var show_below := 3
-var show_nav := false
-var show_nav_links := false
+var builder: LevelBuilder
+var camera: Camera3D
+var ui: EditorUI
 var nav: NavGraph
+var hotbar: Array = []       # 9 items (Dictionary, {} = empty); objects picked with middle click keep a "template"
+var slot := 0
+var target := {}             # what the crosshair is on: {"type": "cell" / "object", "cell", "place", "point", "normal", "index"}
+var yaw := 0.0
+var pitch := 0.0
+var mode := "single"
+var corner := {}             # rectangle / box: the first corner, {"action": "place" / "erase", "cell", "normal"}
 
-var view: EditorLayerView
-var preview: EditorPreview3D
-var _status: Label
-var _title: Label
-var _layers: ItemList
-var _props: VBoxContainer
-var _surface_box: HFlowContainer
-var _tool_buttons := {}
-var _shape_buttons := {}
-var _objects: ItemList
-var _height_spin: SpinBox
-var _open_dialog: FileDialog
-var _save_dialog: FileDialog
+var _vel := Vector3.ZERO
+var _picks: Node3D
+var _outline: MeshInstance3D
+var _ghost: MeshInstance3D
+var _ghost_mat: StandardMaterial3D
 var _undo: Array = []
 var _redo: Array = []
-var _stroke_open := false
 var _pending_cells := {}
-var _clipboard := {}
+var _held := {}              # mouse button -> seconds until it acts again
+var _model_bodies: Array[RID] = []
 var _bake_thread: Thread
 var _bake_started := 0
 var _bake_output: Array = []
@@ -61,390 +59,66 @@ var _model_poll := 0.0
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_build_ui()
+	InputSetup.register()
+	Game.add_environment(self)
+	builder = LevelBuilder.new()
+	builder.name = "Level"
+	add_child(builder)
+	_picks = Node3D.new()
+	_picks.name = "Picks"
+	add_child(_picks)
+	camera = Camera3D.new()
+	camera.fov = 80.0
+	camera.far = 1500.0
+	camera.near = 0.05
+	add_child(camera)
+	camera.make_current()
+	_outline = _line_box_instance(Color(0.05, 0.05, 0.08))
+	_ghost = MeshInstance3D.new()
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color(1, 1, 1, 0.22)
+	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_ghost.material_override = gm
+	_ghost_mat = gm
+	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ghost.visible = false
+	add_child(_ghost)
+	add_child(EditorThumbs.new())
+	ui = EditorUI.new()
+	ui.editor = self
+	add_child(ui)
+	_load_hotbar()
 	var start := ""
 	var args := OS.get_cmdline_user_args()
 	var i := args.find("--edit")
-	if i >= 0 and i + 1 < args.size():
+	if i >= 0 and i + 1 < args.size() and not args[i + 1].begins_with("--"):
 		start = args[i + 1]
 	if start == "":
-		var cfg := ConfigFile.new()
-		cfg.load("user://editor.cfg")
-		start = cfg.get_value("editor", "last", "res://levels/atoll.level")
-	if start != "" and not start.begins_with("res://") and not start.is_absolute_path():
+		start = _cfg().get_value("editor", "last", "res://levels/atoll.level")
+	if not start.begins_with("res://") and not start.is_absolute_path():
 		start = "res://" + start
 	if not open_level(start):
 		new_level()
 	var dev := args.find("--dev-script")
 	if dev >= 0 and dev + 1 < args.size():
 		add_child(load(args[dev + 1]).new())
-	var shots := args.find("--editor-shots")
-	if shots >= 0 and shots + 1 < args.size():
-		_dev_shots(args[shots + 1])
-
-
-# =========================================================================== UI
-
-func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = Color("10142a")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var root := VBoxContainer.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	root.add_theme_constant_override("separation", 0)
-	add_child(root)
-
-	# --- top bar
-	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 4)
-	root.add_child(top)
-	_btn(top, "New", new_level, "New empty level")
-	_btn(top, "Open", func() -> void: _open_dialog.popup_centered_ratio(0.6), "Open a .level file")
-	_btn(top, "Save", save, "Save (Ctrl+S)")
-	_btn(top, "Save as", func() -> void: _save_dialog.popup_centered_ratio(0.6), "Save under a new name")
-	top.add_child(VSeparator.new())
-	_btn(top, "Undo", undo, "Ctrl+Z")
-	_btn(top, "Redo", redo, "Ctrl+Y")
-	top.add_child(VSeparator.new())
-	_btn(top, "Play", play, "Save and play this level (F5)")
-	_btn(top, "Bake nav", bake_nav, "Compute the bot routes (takes about a minute)")
-	var nav_cb := CheckBox.new()
-	nav_cb.text = "Nav points"
-	nav_cb.toggled.connect(func(on: bool) -> void:
-		show_nav = on
-		view.queue_redraw())
-	top.add_child(nav_cb)
-	var links_cb := CheckBox.new()
-	links_cb.text = "Nav links"
-	links_cb.toggled.connect(func(on: bool) -> void:
-		show_nav_links = on
-		view.queue_redraw())
-	top.add_child(links_cb)
-	var below_label := Label.new()
-	below_label.text = "  Show below:"
-	top.add_child(below_label)
-	var below := SpinBox.new()
-	below.min_value = 0
-	below.max_value = 12
-	below.value = show_below
-	below.tooltip_text = "How many layers below shine through (dimmed)"
-	below.value_changed.connect(func(v: float) -> void:
-		show_below = int(v)
-		view.queue_redraw())
-	top.add_child(below)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(spacer)
-	_title = Label.new()
-	_title.clip_text = true   # " *" when changed: never widens the top bar
-	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	top.add_child(_title)
-	_btn(top, "Menu", func() -> void: get_tree().change_scene_to_file("res://scenes/menu.tscn"), "Back to the main menu")
-
-	# --- main area
-	var main := HSplitContainer.new()
-	main.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(main)
-	var left_scroll := ScrollContainer.new()
-	left_scroll.custom_minimum_size = Vector2(250, 0)
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	main.add_child(left_scroll)
-	var left := VBoxContainer.new()
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_scroll.add_child(left)
-	_build_left(left)
-
-	var center := HSplitContainer.new()
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	main.add_child(center)
-	view = EditorLayerView.new()
-	view.editor = self
-	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	view.hovered.connect(_on_hover)
-	center.add_child(view)
-
-	var right := VBoxContainer.new()
-	right.custom_minimum_size = Vector2(440, 0)
-	center.add_child(right)
-	preview = EditorPreview3D.new()
-	preview.editor = self
-	preview.custom_minimum_size = Vector2(440, 330)
-	right.add_child(preview)
-	var cut := CheckBox.new()
-	cut.text = "Cut away everything above the current layer"
-	cut.toggled.connect(func(on: bool) -> void:
-		preview.cut = on
-		preview.set_layer(layer))
-	right.add_child(cut)
-	right.add_child(_heading("Layers"))
-	var lrow := HBoxContainer.new()
-	right.add_child(lrow)
-	_btn(lrow, "Up", func() -> void: set_layer(layer + 1), "PgUp")
-	_btn(lrow, "Down", func() -> void: set_layer(layer - 1), "PgDn")
-	_btn(lrow, "Copy below", copy_layer_below, "Copy the layer below into this one")
-	_btn(lrow, "Clear", clear_layer, "Empty the selected layers (Shift / Ctrl + click in the list selects several)")
-	_btn(lrow, "Insert", insert_layer, "Insert an empty layer here (everything above moves up)")
-	_btn(lrow, "Remove", remove_layer, "Remove this layer (everything above moves down)")
-	_layers = ItemList.new()
-	_layers.custom_minimum_size = Vector2(0, 150)
-	_layers.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_layers.select_mode = ItemList.SELECT_MULTI   # Shift / Ctrl + click: several layers (Clear empties them all)
-	_layers.item_selected.connect(func(idx: int) -> void: set_layer(data.sy - 1 - idx))
-	_layers.multi_selected.connect(func(idx: int, on: bool) -> void:
-		if on:
-			set_layer(data.sy - 1 - idx))
-	right.add_child(_layers)
-	right.add_child(_heading("Properties"))
-	var props_scroll := ScrollContainer.new()
-	props_scroll.custom_minimum_size = Vector2(0, 200)
-	props_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	props_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right.add_child(props_scroll)
-	_props = VBoxContainer.new()
-	_props.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	props_scroll.add_child(_props)
-
-	_status = Label.new()
-	_status.add_theme_color_override("font_color", Color("c2c3c7"))
-	# its text changes with every hover and scroll: clipped, it never widens (and so shakes) the layout
-	_status.clip_text = true
-	_status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	root.add_child(_status)
-
-	_open_dialog = _file_dialog(FileDialog.FILE_MODE_OPEN_FILE, func(p: String) -> void: open_level(p))
-	_save_dialog = _file_dialog(FileDialog.FILE_MODE_SAVE_FILE, func(p: String) -> void: save_as(p))
-
-
-func _build_left(left: VBoxContainer) -> void:
-	left.add_child(_heading("Tool"))
-	var tools := GridContainer.new()
-	tools.columns = 2
-	left.add_child(tools)
-	for t in TOOLS:
-		var b := _btn(tools, t[1], set_tool.bind(t[0]))
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_tool_buttons[t[0]] = b
-	left.add_child(_heading("Shape  (Q / E turn ramps)"))
-	var shapes := GridContainer.new()
-	shapes.columns = 3
-	left.add_child(shapes)
-	for s in SHAPES:
-		var b := _btn(shapes, s[1], set_shape.bind(s[0]), "Ramps rise toward the named side (N = up on the map)")
-		b.toggle_mode = true
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_shape_buttons[s[0]] = b
-	var hrow := HBoxContainer.new()
-	left.add_child(hrow)
-	var hl := Label.new()
-	hl.text = "Brush height (layers)"
-	hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hrow.add_child(hl)
-	_height_spin = SpinBox.new()
-	_height_spin.min_value = 1
-	_height_spin.max_value = 60
-	_height_spin.value = 1
-	_height_spin.tooltip_text = "Paint this many layers at once, upward from the current one (walls)"
-	_height_spin.value_changed.connect(func(v: float) -> void: brush_height = int(v))
-	hrow.add_child(_height_spin)
-	left.add_child(_heading("Surface"))
-	_surface_box = HFlowContainer.new()
-	left.add_child(_surface_box)
-	_fill_surfaces()
-	left.add_child(_heading("Objects"))
-	_objects = ItemList.new()
-	_objects.custom_minimum_size = Vector2(0, 260)
-	_objects.item_selected.connect(_on_object_kind)
-	left.add_child(_objects)
-	_fill_objects()
-	var hint := Label.new()
-	hint.text = "Models: put .bbmodel files from\nBlockbench in assets/models/."
-	hint.add_theme_color_override("font_color", Color("83769c"))
-	left.add_child(hint)
-
-
-func _fill_surfaces() -> void:
-	for c in _surface_box.get_children():
-		c.queue_free()
-	for s in Tiles.surface_names():
-		var b := Button.new()
-		b.icon = Tiles.texture("surface_" + s)
-		b.expand_icon = true
-		b.custom_minimum_size = Vector2(44, 44)
-		b.tooltip_text = s
-		b.toggle_mode = true
-		b.button_pressed = s == surface
-		b.pressed.connect(set_surface.bind(s))
-		b.set_meta("surface", s)
-		_surface_box.add_child(b)
-
-
-func _fill_objects() -> void:
-	_objects.clear()
-	for k in ["spawn", "spawn:1", "spawn:2", "waypoint", "pad", "teleporter", "dummy", "sign"]:
-		_objects.add_item(LevelData.SPAWN_NAMES[int(k.substr(6))] if k.begins_with("spawn") else k.capitalize())
-		_objects.set_item_metadata(_objects.item_count - 1, k)
-	for it in ITEMS:
-		_objects.add_item("Pickup: " + it)
-		_objects.set_item_metadata(_objects.item_count - 1, "pickup:" + it)
-	for m in BBModel.list():
-		_objects.add_item("Model: " + m.get_basename())
-		_objects.set_item_metadata(_objects.item_count - 1, "model:" + m)
-
-
-func _btn(parent: Control, text: String, cb: Callable, tip := "") -> Button:
-	var b := Button.new()
-	b.text = text
-	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE
-	b.pressed.connect(cb)
-	parent.add_child(b)
-	return b
-
-
-func _heading(text: String) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_color_override("font_color", Color("ffec27"))
-	return l
-
-
-func _file_dialog(mode: int, cb: Callable) -> FileDialog:
-	var d := FileDialog.new()
-	d.file_mode = mode
-	d.access = FileDialog.ACCESS_FILESYSTEM
-	d.current_dir = ProjectSettings.globalize_path("res://levels")
-	d.filters = PackedStringArray(["*.level ; Paper Arena levels"])
-	d.file_selected.connect(cb)
-	add_child(d)
-	return d
-
-
-# =========================================================================== state
-
-func set_tool(t: String) -> void:
-	tool = t
-	for k in _tool_buttons:
-		_tool_buttons[k].button_pressed = k == t
-	if t != "select":
-		selection_rect = Rect2i()
-	view.queue_redraw()
-	_update_status()
-
-
-func set_shape(s: String) -> void:
-	shape = s
-	for k in _shape_buttons:
-		_shape_buttons[k].button_pressed = k == s
-	if tool not in ["brush", "rect", "fill"]:
-		set_tool("brush")
-	_update_status()
-
-
-func set_surface(s: String) -> void:
-	surface = s
-	for b in _surface_box.get_children():
-		b.button_pressed = b.get_meta("surface") == s
-	if tool not in ["brush", "rect", "fill"]:
-		set_tool("brush")
-	_update_status()
-
-
-func _on_object_kind(idx: int) -> void:
-	object_kind = _objects.get_item_metadata(idx)
-	set_tool("object")
-
-
-func set_layer(y: int) -> void:
-	if data == null:
-		return
-	if y >= data.sy:
-		_snapshot()
-		data.resize(data.sx, y + 1, data.sz)
-		_refresh_layers()
-	layer = clampi(y, 0, data.sy - 1)
-	if not _layers.is_selected(data.sy - 1 - layer):   # a layer of a multi selection keeps the selection
-		_layers.select(data.sy - 1 - layer)
-	_layers.ensure_current_is_visible()
-	preview.set_layer(layer)
-	view.queue_redraw()
-	_update_status()
-
-
-func _refresh_layers() -> void:
-	# keep a multi selection, unless layers were inserted / removed (then the old rows mean other layers)
-	var picked := selected_layers() if _layers.item_count == data.sy else ([] as Array[int])
-	_layers.clear()
-	var air := 46
-	for y in range(data.sy - 1, -1, -1):
-		var n := 0
-		var start := y * data.sz * data.sx
-		for k in data.sz * data.sx:
-			if data.cells[start + k] != air:
-				n += 1
-		_layers.add_item("Layer %d    y %s m    %s" % [y, LevelData._n(data.layer_y(y)), ("%d cells" % n) if n > 0 else "empty"])
-	for y in picked:   # keep a multi selection
-		if y < data.sy and y != layer:
-			_layers.select(data.sy - 1 - y, false)
-	if layer < data.sy:
-		_layers.select(data.sy - 1 - layer, false)
-
-
-## The layers selected in the list (the current one at least).
-func selected_layers() -> Array[int]:
-	var out: Array[int] = []
-	if data == null:
-		return out
-	for idx in _layers.get_selected_items():
-		var y := data.sy - 1 - idx
-		if y >= 0 and y < data.sy:
-			out.append(y)
-	if out.is_empty():
-		out.append(layer)
-	return out
-
-
-func _update_title() -> void:
-	_title.text = "%s%s   %s  " % [data.level_name, " *" if dirty else "", path.get_file() if path != "" else "(not saved)"]
-
-
-func _update_status() -> void:
-	if data == null:
-		return
-	var h := view.hover if view else Vector3i(-9999, 0, 0)
-	var where := ""
-	if h.x > -9000:
-		var w := data.cell_min(h.x, layer, h.z)
-		where = "cell %d, %d   layer %d   world x %s z %s (floor y %s)" % [h.x, h.z, layer, LevelData._n(w.x), LevelData._n(w.z), LevelData._n(w.y)]
-	var what := ""
-	match tool:
-		"brush", "rect", "fill":
-			what = "%s %s%s" % [surface, shape.replace("_", " "), ("  x%d layers" % brush_height) if brush_height > 1 else ""]
-		"object":
-			what = object_kind + ("   (%d selected: drag / arrows move, Q E turn, Shift+PgUp/PgDn up/down, Ctrl+D duplicate, Ctrl+C/V copy)" % selected_objects.size() if not selected_objects.is_empty() else "   (click places, click an object selects, right click deletes)")
-	_status.text = "  %s   |   %s   |   %s   |   left: use  right: erase  middle: pan  wheel: zoom  ctrl+wheel: layer" % [tool, what, where]
-
-
-func _on_hover(c: Vector3i) -> void:
-	preview.set_hover(c if data.in_bounds(c) else Vector3i(-9999, 0, 0), Vector3i(1, mini(brush_height, data.sy - layer), 1))
-	_update_status()
+	else:
+		capture_mouse(true)
 
 
 # =========================================================================== files
 
 func new_level() -> void:
-	_set_data(LevelData.create(48, 16, 48, Vector3(-24, -0.5, -24)), "")
-	var ch := data.tile_char("stone", "block")
-	for z in data.sz:
-		for x in data.sx:
-			data.set_cell(x, 0, z, ch)
-	data.objects.append({"kind": "spawn", "pos": data.cell_min(24, 1, 24) + Vector3(0.5, 0, 0.5), "yaw": 0.0})
-	layer = 1
-	_full_rebuild()
+	var d := LevelData.create(64, 24, 64, Vector3(-32, -1.0, -32))
+	var ch := d.tile_char("grass", "block")
+	for z in d.sz:
+		for x in d.sx:
+			d.set_cell(x, 0, z, ch)
+			d.set_cell(x, 1, z, ch)
+	d.objects.append({"kind": "spawn", "pos": Vector3(0.5, 0, 0.5), "yaw": 0.0, "team": 0})
+	_set_data(d, "")
+	_place_camera()
 
 
 func open_level(p: String) -> bool:
@@ -452,26 +126,9 @@ func open_level(p: String) -> bool:
 	if d == null:
 		return false
 	_set_data(d, p)
-	layer = _ground_layer(d)
-	_full_rebuild()
 	_remember(p)
+	_place_camera()
 	return true
-
-
-## The layer players stand in: the one above the fullest layer (the ground).
-func _ground_layer(d: LevelData) -> int:
-	var best := 0
-	var best_n := -1
-	for y in d.sy:
-		var n := 0
-		var start := y * d.sz * d.sx
-		for k in d.sz * d.sx:
-			if d.cells[start + k] != 46:
-				n += 1
-		if n > best_n:
-			best_n = n
-			best = y
-	return clampi(best + 1, 0, d.sy - 1)
 
 
 func _set_data(d: LevelData, p: String) -> void:
@@ -480,23 +137,41 @@ func _set_data(d: LevelData, p: String) -> void:
 	dirty = false
 	_undo.clear()
 	_redo.clear()
-	selected_objects.clear()
-	selection_rect = Rect2i()
+	_pending_cells.clear()
 	nav = NavGraph.load_for_level(p) if p != "" else null
+	_full_rebuild()
+	if ui:
+		ui.refresh_title()
 
 
 func _full_rebuild() -> void:
-	_refresh_layers()
-	preview.rebuild_all(data)
-	view.center_on(data)
-	set_layer(layer)
-	_refresh_props()
-	_update_title()
+	builder.build(data)
+	_rebuild_objects()
+
+
+## Where the camera starts: where you left this level, else above the first spawn looking at the middle.
+func _place_camera() -> void:
+	var cfg := _cfg()
+	var saved: Variant = cfg.get_value("camera", path) if path != "" and cfg.has_section_key("camera", path) else null
+	if saved is Array and saved.size() == 3:
+		camera.position = saved[0]
+		yaw = saved[1]
+		pitch = saved[2]
+	else:
+		var spawns := data.objects_of("spawn")
+		var p: Vector3 = spawns[0].pos if not spawns.is_empty() else data.cell_center(data.sx / 2, data.sy / 2, data.sz / 2)
+		camera.position = p + Vector3(0, 6, 0)
+		var mid := data.origin + Vector3(data.sx * data.cell_w, 0, data.sz * data.cell_w) * 0.5
+		var to := mid - camera.position
+		yaw = atan2(-to.x, -to.z) if Vector2(to.x, to.z).length() > 1.0 else 0.0
+		pitch = deg_to_rad(-20)
+	_vel = Vector3.ZERO
+	_apply_look()
 
 
 func save() -> void:
 	if path == "":
-		_save_dialog.popup_centered_ratio(0.6)
+		ui.ask_save_as()
 		return
 	save_as(path)
 
@@ -508,670 +183,847 @@ func save_as(p: String) -> void:
 		path = p
 		dirty = false
 		_remember(p)
-		_update_title()
-		_toast("Saved " + p.get_file())
+		ui.refresh_title()
+		ui.toast("Saved " + p.get_file())
+
+
+func _cfg() -> ConfigFile:
+	var cfg := ConfigFile.new()
+	cfg.load("user://editor.cfg")
+	return cfg
+
+
+## Dev scripts (tests) leave the player's editor.cfg alone (last level, camera, hotbar).
+func _testing() -> bool:
+	return "--dev-script" in OS.get_cmdline_user_args()
 
 
 func _remember(p: String) -> void:
-	var cfg := ConfigFile.new()
+	if _testing():
+		return
+	var cfg := _cfg()
 	cfg.set_value("editor", "last", p)
 	cfg.save("user://editor.cfg")
 
 
-func _toast(text: String) -> void:
-	_status.text = "  " + text
+func _save_view() -> void:
+	if path == "" or camera == null or _testing():
+		return
+	var cfg := _cfg()
+	cfg.set_value("camera", path, [camera.position, yaw, pitch])
+	cfg.set_value("editor", "hotbar", hotbar.map(func(it: Dictionary) -> Variant:
+		return [it.id, it.get("template", {})] if not it.is_empty() else []))
+	cfg.save("user://editor.cfg")
 
 
-# =========================================================================== undo
+func _load_hotbar() -> void:
+	hotbar = []
+	var saved: Variant = _cfg().get_value("editor", "hotbar", [])
+	for k in 9:
+		var it := {}
+		if saved is Array and k < saved.size() and saved[k] is Array and saved[k].size() == 2:
+			it = EditorItems.by_id(saved[k][0])
+			if not it.is_empty() and saved[k][1] is Dictionary and not saved[k][1].is_empty():
+				it["template"] = saved[k][1]
+		hotbar.append(it)
+	if hotbar.all(func(it: Dictionary) -> bool: return it.is_empty()):
+		var ids := ["block:brick", "block:stone", "block:wood", "block:grass", "slab:stone", "ramp:stone",
+			"block:bark", "block:leaves", "spawn"]
+		for k in 9:
+			hotbar[k] = EditorItems.by_id(ids[k])
 
-func _snapshot() -> void:
-	_undo.append(_state())
+
+func _exit_tree() -> void:
+	_save_view()
+	if _bake_thread:
+		_bake_thread.wait_to_finish()
+
+
+# =========================================================================== flying + looking
+
+func capture_mouse(on: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
+func flying() -> bool:
+	return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+
+func _apply_look() -> void:
+	camera.rotation = Vector3(pitch, yaw, 0)
+
+
+func _process(delta: float) -> void:
+	Tiles.poll(delta)
+	if not _pending_cells.is_empty():
+		builder.rebuild_cells(_pending_cells.keys())
+		_pending_cells.clear()
+	_fly(delta)
+	_repeat(delta)
+	_poll_bake()
+	_model_poll -= delta
+	if _model_poll <= 0.0:
+		_model_poll = 1.0
+		_check_models()
+
+
+func _physics_process(_delta: float) -> void:
+	if data:
+		target = ray_target()
+		_show_target()
+
+
+func _fly(delta: float) -> void:
+	var wish := Vector3.ZERO
+	if flying():
+		var basis := Basis(Vector3.UP, yaw)
+		wish += basis * Vector3(Input.get_axis("move_left", "move_right"), 0, Input.get_axis("move_forward", "move_back"))
+		if Input.is_key_pressed(KEY_SPACE):
+			wish.y += 1.0
+		if Input.is_key_pressed(KEY_SHIFT):
+			wish.y -= 1.0
+	var speed := SPEED * (FAST if Input.is_key_pressed(KEY_CTRL) and flying() else 1.0)
+	var goal := wish.normalized() * speed if wish.length() > 0.01 else Vector3.ZERO
+	_vel = _vel.lerp(goal, 1.0 - exp(-delta * 12.0))
+	camera.position += _vel * delta
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if data == null:
+		return
+	if event is InputEventMouseMotion and flying():
+		var d: Vector2 = event.relative * Tuning.f("camera.sensitivity")
+		if Tuning.b("camera.invert_y"):
+			d.y = -d.y
+		yaw -= deg_to_rad(d.x)
+		pitch = clampf(pitch - deg_to_rad(d.y), deg_to_rad(-89), deg_to_rad(89))
+		_apply_look()
+	elif event is InputEventMouseButton:
+		var b: int = event.button_index
+		if not flying():
+			if event.pressed and b == MOUSE_BUTTON_LEFT and not ui.panel_open():
+				capture_mouse(true)
+			return
+		if event.pressed and b in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			select_slot(slot + (1 if b == MOUSE_BUTTON_WHEEL_DOWN else -1))
+		elif b in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+			if event.pressed:
+				_act(b)
+				if mode == "single" or b == MOUSE_BUTTON_MIDDLE:
+					_held[b] = REPEAT * 1.6   # the first repeat waits a bit longer
+			else:
+				_held.erase(b)
+	elif event is InputEventKey and event.pressed and not event.echo:
+		_key(event)
+
+
+func _repeat(delta: float) -> void:
+	if not flying():
+		_held.clear()
+		return
+	for b in _held.keys():
+		_held[b] -= delta
+		if _held[b] <= 0.0:
+			_held[b] = REPEAT
+			target = ray_target()   # the block placed a moment ago is there now
+			_act(b)
+
+
+func _act(button: int) -> void:
+	if mode != "single" and button != MOUSE_BUTTON_MIDDLE:
+		region_click("erase" if button == MOUSE_BUTTON_LEFT else "place", target)
+		return
+	match button:
+		MOUSE_BUTTON_LEFT: break_target(target)
+		MOUSE_BUTTON_RIGHT: place(hotbar[slot], target)
+		MOUSE_BUTTON_MIDDLE: pick(target)
+
+
+func _key(k: InputEventKey) -> void:
+	if ui.key(k):
+		get_viewport().set_input_as_handled()
+		return
+	if k.keycode == KEY_ESCAPE and not corner.is_empty():   # first Esc: forget the first corner
+		corner = {}
+		get_viewport().set_input_as_handled()
+		return
+	if k.ctrl_pressed:
+		match k.keycode:
+			KEY_Z: undo()
+			KEY_Y: redo()
+			KEY_S: save()
+			_: return
+	else:
+		match k.keycode:
+			KEY_E: ui.toggle_inventory()
+			KEY_TAB: cycle_mode()
+			KEY_R: rotate_target(target, (-15.0 if k.shift_pressed else -90.0))
+			KEY_F: ui.show_props(target.get("index", -1) if target.get("type", "") == "object" else -1)
+			KEY_F1: ui.toggle_help()
+			KEY_F5: play()
+			KEY_ESCAPE: ui.toggle_menu()
+			_:
+				if k.keycode >= KEY_1 and k.keycode <= KEY_9:
+					select_slot(k.keycode - KEY_1)
+				else:
+					return
+	get_viewport().set_input_as_handled()
+
+
+func cycle_mode() -> void:
+	set_mode(MODES[(MODES.find(mode) + 1) % MODES.size()])
+
+
+func set_mode(m: String) -> void:
+	mode = m
+	corner = {}
+	ui.toast("Mode: %s   (Tab switches)" % m.capitalize())
+
+
+func select_slot(k: int) -> void:
+	slot = posmod(k, 9)
+	ui.slot_changed()
+
+
+## The hotbar slot `k` holds `item` now (inventory clicks, middle click).
+func set_slot_item(k: int, item: Dictionary) -> void:
+	hotbar[k] = item
+	ui.slot_changed()
+
+
+# =========================================================================== looking at things
+
+## What a ray from the camera hits first: a cell of the grid or an object (models, spawns, pickups ...).
+func ray_target(from := Vector3.INF, dir := Vector3.INF) -> Dictionary:
+	if from == Vector3.INF:
+		from = camera.global_position
+		dir = -camera.global_transform.basis.z
+	var space := get_world_3d().direct_space_state
+	var to := from + dir * REACH
+	var q := PhysicsRayQueryParameters3D.create(from, to, Fighter.LAYER_WORLD, _model_bodies)
+	var hw := space.intersect_ray(q)
+	var qp := PhysicsRayQueryParameters3D.create(from, to, LAYER_PICK)
+	var hp := space.intersect_ray(qp)
+	var dw := from.distance_to(hw.position) if not hw.is_empty() else INF
+	var dp := from.distance_to(hp.position) if not hp.is_empty() else INF
+	if dp < INF and dp <= dw + 0.02:
+		return {"type": "object", "index": int(hp.collider.get_meta("index")), "point": hp.position,
+			"normal": hp.normal, "dist": dp, "cell": data.cell_at(hp.position + hp.normal * 0.01),
+			"place": data.cell_at(hp.position + hp.normal * 0.01)}
+	if dw < INF:
+		var cell := data.cell_at(hw.position - hw.normal * 0.01)
+		if not data.is_solid(cell.x, cell.y, cell.z):   # on a ramp's slope the point may be just outside
+			cell = data.cell_at(hw.position - hw.normal * 0.2)
+		return {"type": "cell", "cell": cell, "place": cell + _axis(hw.normal), "point": hw.position,
+			"normal": hw.normal, "dist": dw}
+	return {}
+
+
+## The main axis of a normal (a ramp's slope counts as its top).
+static func _axis(n: Vector3) -> Vector3i:
+	var a := n.abs()
+	if a.y >= a.x and a.y >= a.z:
+		return Vector3i(0, signi(roundi(signf(n.y))), 0)
+	if a.x >= a.z:
+		return Vector3i(signi(roundi(signf(n.x))), 0, 0)
+	return Vector3i(0, 0, signi(roundi(signf(n.z))))
+
+
+func _show_target() -> void:
+	_outline.visible = false
+	_ghost.visible = false
+	if target.is_empty() or not flying() and ui.panel_open():
+		return
+	if target.type == "cell":
+		var lo := data.cell_min(target.cell.x, target.cell.y, target.cell.z)
+		_set_line_box(_outline, AABB(lo, Vector3(data.cell_w, data.cell_h, data.cell_w)).grow(0.01))
+	else:
+		_set_line_box(_outline, _object_aabb(target.index).grow(0.02))
+	if not corner.is_empty():
+		var r := region(target)
+		if not r.is_empty():
+			var lo := data.cell_min(r[0].x, r[0].y, r[0].z)
+			var hi := data.cell_min(r[1].x + 1, r[1].y + 1, r[1].z + 1)
+			var bm := BoxMesh.new()
+			bm.size = hi - lo + Vector3.ONE * 0.04
+			_ghost.mesh = bm
+			_ghost.position = (lo + hi) * 0.5
+			_ghost_mat.albedo_color = Color(1, 0.2, 0.25, 0.3) if corner.action == "erase" else Color(1, 1, 1, 0.25)
+			_ghost.visible = true
+		return
+	_ghost_mat.albedo_color = Color(1, 1, 1, 0.22)
+	var item: Dictionary = hotbar[slot]
+	if mode == "single" and not item.is_empty() and item.kind in ["block", "slab", "ramp"]:
+		var cells := _cells_for(item, target)
+		if not cells.is_empty():
+			var lo := data.cell_min(cells[0].x, cells[0].y, cells[0].z)
+			var bm := BoxMesh.new()
+			bm.size = Vector3(data.cell_w, data.cell_h * cells.size(), data.cell_w) + Vector3.ONE * 0.02
+			_ghost.mesh = bm
+			_ghost.position = lo + bm.size * 0.5 - Vector3.ONE * 0.01
+			_ghost.visible = true
+
+
+func _line_box_instance(color: Color) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.mesh = ImmediateMesh.new()
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+func _set_line_box(mi: MeshInstance3D, b: AABB) -> void:
+	var im: ImmediateMesh = mi.mesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_LINES)
+	for e in [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4], [0, 4], [1, 5], [2, 6], [3, 7]]:
+		for k in e:
+			im.surface_add_vertex(b.position + b.size * Vector3(k & 1, (k >> 1) & 1, (k >> 2) & 1))
+	im.surface_end()
+	mi.visible = true
+
+
+# =========================================================================== building
+
+## The cells a block item fills when used on target `t` (bottom first; [] if there is no room).
+func _cells_for(item: Dictionary, t: Dictionary) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	if t.is_empty():
+		return out
+	var n: int = EditorItems.BLOCK_LAYERS[item.kind]
+	var base: Vector3i = t.place
+	if t.type == "cell" and t.place.y < t.cell.y:   # under a ceiling: hang down from it
+		base.y -= n - 1
+	for k in n:
+		var c := base + Vector3i(0, k, 0)
+		if data.is_solid(c.x, c.y, c.z):
+			return [] if k == 0 else out
+		out.append(c)
+	return out
+
+
+## Uses `item` on target `t`: puts the block / slab / ramp in the cell(s) in front of what you look at, or
+## the object or model onto it. Returns whether something was placed.
+func place(item: Dictionary, t: Dictionary) -> bool:
+	if item.is_empty() or t.is_empty():
+		return false
+	if item.kind in ["block", "slab", "ramp"]:
+		var shape := ramp_facing() if item.kind == "ramp" else "block"
+		var ch := data.tile_char(item.surface, shape)
+		if ch == "":
+			ui.toast("The level has 90 different tiles already")
+			return false
+		var cells := _cells_for(item, t)
+		if cells.is_empty():
+			return false
+		var changes := {}
+		for c in cells:
+			changes[c] = ch
+		set_cells(changes)
+		return true
+	var o := make_object(item, _object_spot(item, t), _facing_yaw())
+	add_object(o)
+	return true
+
+
+## Where an object goes: on top of what you look at (0.5 m grid; models 0.5 m too), or at the foot of
+## the cell in front of a wall.
+func _object_spot(_item: Dictionary, t: Dictionary) -> Vector3:
+	var p: Vector3 = t.point
+	var step := 0.5
+	if t.normal.y > 0.6:
+		return Vector3(snappedf(p.x - data.origin.x, step) + data.origin.x, snappedf(p.y, 0.01),
+			snappedf(p.z - data.origin.z, step) + data.origin.z)
+	var c: Vector3i = t.place
+	var foot := data.cell_center(c.x, c.y, c.z)
+	foot.y = data.layer_y(c.y)
+	return foot
+
+
+## A new object for `item` (a copy of the item's template if it was picked from the level).
+func make_object(item: Dictionary, pos: Vector3, yaw_deg: float) -> Dictionary:
+	var o: Dictionary
+	if item.has("template"):
+		o = item.template.duplicate(true)
+	elif item.kind == "model":
+		o = {"kind": "model", "file": item.file, "scale": 1.0, "ghost": false}
+	else:
+		var id: String = item.object
+		if id.begins_with("spawn"):
+			o = {"kind": "spawn", "team": int(id.substr(6)) if id.length() > 5 else 0}
+		elif id.begins_with("pickup:"):
+			o = {"kind": "pickup", "item": id.substr(7)}
+		else:
+			match id:
+				"pad": o = {"kind": "pad", "vel": Vector3(0, 18, 0), "size": Vector2(2, 2)}
+				"teleporter": o = {"kind": "teleporter", "name": _free_teleporter_name(), "target": ""}
+				"dummy": o = {"kind": "dummy", "mode": "normal"}
+				"sign": o = {"kind": "sign", "text": "Sign"}
+				_: o = {"kind": id}
+	o["pos"] = pos
+	if o.kind in ["spawn", "dummy", "teleporter", "model", "sign"]:
+		o["yaw"] = yaw_deg
+	if o.kind == "teleporter" and item.has("template"):
+		o["name"] = _free_teleporter_name()
+	return o
+
+
+func _free_teleporter_name() -> String:
+	var used := {}
+	for o in data.objects:
+		if o.kind == "teleporter":
+			used[o.name] = true
+	var k := 1
+	while used.has("tp%d" % k):
+		k += 1
+	return "tp%d" % k
+
+
+## The way you look, snapped to 90 degrees (yaw in degrees, the level file's convention): spawns, dummies,
+## teleporters and models you place turn the way you look (R turns them afterwards).
+func _facing_yaw() -> float:
+	return wrapf(snappedf(rad_to_deg(yaw), 90.0), -180.0, 180.0)
+
+
+## A ramp placed now rises away from you.
+func ramp_facing() -> String:
+	var f := -camera.global_transform.basis.z
+	if absf(f.x) > absf(f.z):
+		return "ramp_e" if f.x > 0.0 else "ramp_w"
+	return "ramp_n" if f.z < 0.0 else "ramp_s"
+
+
+## Rectangle / box mode: the first click sets a corner, the second (same button) fills or empties.
+func region_click(action: String, t: Dictionary) -> void:
+	if t.is_empty():
+		return
+	if corner.is_empty() or corner.action != action:
+		var item: Dictionary = hotbar[slot]
+		if action == "place" and (item.is_empty() or not item.kind in ["block", "slab", "ramp"]):
+			ui.toast("Rectangles and boxes are for blocks, slabs and ramps")
+			return
+		corner = {"action": action, "cell": t.place if action == "place" else t.cell, "normal": _axis(t.normal)}
+		return
+	var r := region(t)
+	var action_was: String = corner.action
+	corner = {}
+	if not r.is_empty():
+		fill_region(r[0], r[1], action_was)
+
+
+## The cells between the first corner and target `t`: [lo, hi] (inclusive), [] if nothing is aimed at.
+## A rectangle stays in the plane of the face the first click was on (floor, ceiling or wall); placed
+## on a floor with blocks it is as thick as a block.
+func region(t: Dictionary) -> Array:
+	if corner.is_empty() or t.is_empty():
+		return []
+	var a: Vector3i = corner.cell
+	var b: Vector3i = t.place if corner.action == "place" else t.cell
+	var n: Vector3i = corner.normal
+	if mode == "rectangle":
+		if n.x != 0:
+			b.x = a.x
+		elif n.z != 0:
+			b.z = a.z
+		else:
+			b.y = a.y
+	var lo := Vector3i(mini(a.x, b.x), mini(a.y, b.y), mini(a.z, b.z))
+	var hi := Vector3i(maxi(a.x, b.x), maxi(a.y, b.y), maxi(a.z, b.z))
+	if mode == "rectangle" and n.y != 0 and corner.action == "place":
+		var layers: int = EditorItems.BLOCK_LAYERS.get(hotbar[slot].get("kind", ""), 1)
+		if n.y > 0:
+			hi.y = lo.y + layers - 1
+		else:
+			lo.y = hi.y - (layers - 1)
+	return [lo, hi]
+
+
+## Fills cells lo..hi with the held block (ramps turned the way you look), or empties them and removes
+## the objects in there. One undo step.
+func fill_region(lo: Vector3i, hi: Vector3i, action: String) -> void:
+	var size := hi - lo + Vector3i.ONE
+	if size.x * size.y * size.z > MAX_FILL:
+		ui.toast("Too big: %d cells (at most %d)" % [size.x * size.y * size.z, MAX_FILL])
+		return
+	var changes := {}
+	if action == "place":
+		var item: Dictionary = hotbar[slot]
+		if item.is_empty() or not item.kind in ["block", "slab", "ramp"]:
+			return
+		var ch := data.tile_char(item.surface, ramp_facing() if item.kind == "ramp" else "block")
+		if ch == "":
+			return
+		for y in range(lo.y, hi.y + 1):
+			for z in range(lo.z, hi.z + 1):
+				for x in range(lo.x, hi.x + 1):
+					changes[Vector3i(x, y, z)] = ch
+		set_cells(changes)
+		ui.toast("Filled %d cells" % changes.size())
+		return
+	var a := Vector3i(maxi(lo.x, 0), maxi(lo.y, 0), maxi(lo.z, 0))
+	var b := Vector3i(mini(hi.x, data.sx - 1), mini(hi.y, data.sy - 1), mini(hi.z, data.sz - 1))
+	for y in range(a.y, b.y + 1):
+		for z in range(a.z, b.z + 1):
+			for x in range(a.x, b.x + 1):
+				if data.is_solid(x, y, z):
+					changes[Vector3i(x, y, z)] = LevelData.AIR
+	var entry := set_cells(changes, false)
+	var box := AABB(data.cell_min(lo.x, lo.y, lo.z), Vector3(size.x * data.cell_w, size.y * data.cell_h, size.z * data.cell_w)).grow(0.01)
+	var before := data.objects.duplicate(true)
+	var kept := data.objects.filter(func(o: Dictionary) -> bool: return not (o.has("pos") and box.has_point(o.pos)))
+	var removed := data.objects.size() - kept.size()
+	var items: Array = [] if entry.is_empty() else [entry]
+	if removed > 0:
+		data.objects = kept
+		items.append({"t": "objects", "before": before, "after": data.objects.duplicate(true)})
+		_rebuild_objects()
+	if not items.is_empty():
+		_push({"t": "group", "items": items})
+	ui.toast("Emptied %d cells%s" % [changes.size(), ", removed %d objects" % removed if removed > 0 else ""])
+
+
+func break_target(t: Dictionary) -> void:
+	if t.is_empty():
+		return
+	if t.type == "cell":
+		set_cells({t.cell: LevelData.AIR})
+	else:
+		remove_object(t.index)
+
+
+## Middle click: what you look at goes into your hand (the slot that already has it, else the current one).
+## Objects keep their settings (a model's scale, a pad's launch ...).
+func pick(t: Dictionary) -> void:
+	if t.is_empty():
+		return
+	var item: Dictionary
+	if t.type == "cell":
+		item = EditorItems.for_cell(data, t.cell)
+	else:
+		var o: Dictionary = data.objects[t.index]
+		item = EditorItems.for_object(o)
+		if item.is_empty():
+			return
+		var tmpl := o.duplicate(true)
+		tmpl.erase("pos")
+		var plain := make_object(EditorItems.by_id(item.id), Vector3.ZERO, 0.0)
+		plain.erase("pos")
+		tmpl.erase("yaw")
+		plain.erase("yaw")
+		if o.kind == "teleporter":
+			tmpl.erase("name")
+			plain.erase("name")
+		if tmpl != plain:   # only if it differs from a new one
+			item["template"] = tmpl
+			item["name"] += " (copy)"
+	if item.is_empty():
+		return
+	for k in 9:
+		if not hotbar[k].is_empty() and hotbar[k].id == item.id and hotbar[k].get("template", {}) == item.get("template", {}):
+			select_slot(k)
+			return
+	set_slot_item(slot, item)
+
+
+## R: turns ramps and objects (models, spawns, dummies, teleporters, signs) by `deg`.
+func rotate_target(t: Dictionary, deg: float) -> void:
+	if t.is_empty():
+		return
+	if t.type == "cell":
+		var ch := data.get_cell(t.cell.x, t.cell.y, t.cell.z)
+		var shape := data.shape_of(ch)
+		if not shape.begins_with("ramp"):
+			return
+		var order := ["ramp_n", "ramp_e", "ramp_s", "ramp_w"]
+		var next: String = order[(order.find(shape) + (1 if deg < 0 else 3)) % 4]
+		set_cells({t.cell: data.tile_char(data.surface_of(ch), next)})
+	else:
+		var o: Dictionary = data.objects[t.index]
+		if not o.has("yaw"):
+			return
+		var step := deg if o.kind == "model" else signf(deg) * 90.0
+		change_object(t.index, func(x: Dictionary) -> void: x.yaw = wrapf(x.yaw + step, -180.0, 180.0))
+
+
+# =========================================================================== changing the level (undo)
+
+## Sets cells (Vector3i -> palette char); grows the level first when a cell is outside it. One undo
+## step (push = false: returns the step for the caller to push with more).
+func set_cells(changes: Dictionary, push := true) -> Dictionary:
+	var lo := Vector3i(0, 0, 0)
+	var hi := Vector3i(data.sx - 1, data.sy - 1, data.sz - 1)
+	for c: Vector3i in changes:
+		lo = Vector3i(mini(lo.x, c.x), mini(lo.y, c.y), mini(lo.z, c.z))
+		hi = Vector3i(maxi(hi.x, c.x), maxi(hi.y, c.y), maxi(hi.z, c.z))
+	var group := []
+	if lo != Vector3i.ZERO or hi != Vector3i(data.sx - 1, data.sy - 1, data.sz - 1):
+		var before := _state()
+		var shift: Variant = _grow(lo, hi)
+		if shift == null:
+			ui.toast("The level can't get any bigger (%d cells)" % MAX_SIZE)
+			return {}
+		group.append({"t": "full", "before": before, "after": _state()})
+		var moved := {}
+		for c: Vector3i in changes:
+			moved[c + (shift as Vector3i)] = changes[c]
+		changes = moved
+	var diff := {}
+	for c: Vector3i in changes:
+		var old := data.get_cell(c.x, c.y, c.z)
+		if old != changes[c]:
+			diff[c] = [old, changes[c]]
+	if diff.is_empty() and group.is_empty():
+		return {}
+	group.append({"t": "cells", "diff": diff})
+	_apply_cells(diff, 1)
+	var entry := {"t": "group", "items": group}
+	if push:
+		_push(entry)
+	return entry
+
+
+func _apply_cells(diff: Dictionary, side: int) -> void:
+	for c: Vector3i in diff:
+		data.set_cell(c.x, c.y, c.z, diff[c][side])
+		_pending_cells[c] = true
+
+
+## Makes the grid hold cells lo..hi (in today's cell coordinates). Returns how far the old cells moved,
+## or null if the level would get too big.
+func _grow(lo: Vector3i, hi: Vector3i) -> Variant:
+	var pad := func(v: int) -> int: return ceili(float(v) / GROW_STEP) * GROW_STEP
+	var shift := Vector3i(pad.call(maxi(0, -lo.x)), maxi(0, -lo.y) + (4 if lo.y < 0 else 0), pad.call(maxi(0, -lo.z)))
+	var grow_hi := Vector3i(pad.call(maxi(0, hi.x - data.sx + 1)), maxi(0, hi.y - data.sy + 1) + (4 if hi.y >= data.sy else 0),
+		pad.call(maxi(0, hi.z - data.sz + 1)))
+	var n := Vector3i(data.sx, data.sy, data.sz) + shift + grow_hi
+	if n.x > MAX_SIZE or n.y > MAX_SIZE or n.z > MAX_SIZE:
+		return null
+	data.resize(n.x, n.y, n.z, shift)
+	_full_rebuild()
+	return shift
+
+
+func add_object(o: Dictionary) -> void:
+	var before := data.objects.duplicate(true)
+	data.objects.append(o)
+	_objects_changed(before)
+
+
+func remove_object(i: int) -> void:
+	if i < 0 or i >= data.objects.size():
+		return
+	var before := data.objects.duplicate(true)
+	var gone: Dictionary = data.objects[i]
+	data.objects.remove_at(i)
+	if gone.kind == "teleporter":   # nothing goes to it any more
+		for o in data.objects:
+			if o.kind == "teleporter" and o.target == gone.name:
+				o.target = ""
+	_objects_changed(before)
+
+
+## Changes object i with `apply` (called with the object), one undo step.
+func change_object(i: int, apply: Callable) -> void:
+	if i < 0 or i >= data.objects.size():
+		return
+	var before := data.objects.duplicate(true)
+	apply.call(data.objects[i])
+	_objects_changed(before)
+
+
+func _objects_changed(before: Array) -> void:
+	_push({"t": "objects", "before": before, "after": data.objects.duplicate(true)})
+	_rebuild_objects()
+
+
+func change_level(apply: Callable) -> void:
+	var before := _state()
+	apply.call()
+	_push({"t": "full", "before": before, "after": _state()})
+	ui.refresh_title()
+
+
+func _push(entry: Dictionary) -> void:
+	_undo.append(entry)
 	if _undo.size() > UNDO_MAX:
 		_undo.pop_front()
 	_redo.clear()
 	dirty = true
-	_update_title()
-
-
-func _state() -> Array:
-	return [data.cells.duplicate(), data.objects.duplicate(true), data.palette.duplicate(true),
-		Vector3i(data.sx, data.sy, data.sz), data.origin, data.level_name]
-
-
-func _restore(s: Array) -> void:
-	var size: Vector3i = s[3]
-	var resized: bool = size != Vector3i(data.sx, data.sy, data.sz) or s[4] != data.origin
-	data.sx = size.x
-	data.sy = size.y
-	data.sz = size.z
-	data.cells = s[0]
-	data.objects = s[1]
-	data.palette = s[2]
-	data.origin = s[4]
-	data.level_name = s[5]
-	selected_objects.clear()
-	if resized:
-		_full_rebuild()
-	else:
-		_refresh_layers()
-		preview.rebuild_all(data)
-		set_layer(layer)
-		_refresh_props()
-	dirty = true
-	_update_title()
+	ui.refresh_title()
 
 
 func undo() -> void:
 	if _undo.is_empty():
+		ui.toast("Nothing to undo")
 		return
-	_redo.append(_state())
-	_restore(_undo.pop_back())
+	var e: Dictionary = _undo.pop_back()
+	_apply_entry(e, 0)
+	_redo.append(e)
 
 
 func redo() -> void:
 	if _redo.is_empty():
+		ui.toast("Nothing to redo")
 		return
-	_undo.append(_state())
-	_restore(_redo.pop_back())
+	var e: Dictionary = _redo.pop_back()
+	_apply_entry(e, 1)
+	_undo.append(e)
 
 
-func begin_stroke() -> void:
-	if not _stroke_open:
-		_snapshot()
-		_stroke_open = true
+## side 0: back to before, 1: to after.
+func _apply_entry(e: Dictionary, side: int) -> void:
+	match e.t:
+		"group":
+			var items: Array = e.items.duplicate()
+			if side == 0:
+				items.reverse()
+			for it in items:
+				_apply_entry(it, side)
+		"cells":
+			_apply_cells(e.diff, side)
+		"objects":
+			data.objects = (e.before if side == 0 else e.after).duplicate(true)
+			_rebuild_objects()
+		"full":
+			_restore(e.before if side == 0 else e.after)
+	dirty = true
+	ui.refresh_title()
 
 
-func end_stroke() -> void:
-	_stroke_open = false
-	_refresh_layers()
-	_refresh_props()
+func _state() -> Array:
+	return [data.cells.duplicate(), data.objects.duplicate(true), data.palette.duplicate(true),
+		Vector3i(data.sx, data.sy, data.sz), data.origin, data.level_name, data.bots]
 
 
-# =========================================================================== painting
-
-func _tile() -> String:
-	return data.tile_char(surface, shape)
-
-
-func _put(x: int, y: int, z: int, ch: String) -> void:
-	if not data.in_bounds(Vector3i(x, y, z)) or data.get_cell(x, y, z) == ch:
-		return
-	data.set_cell(x, y, z, ch)
-	_pending_cells[Vector3i(x, y, z)] = true
-
-
-func _ensure_height(top: int) -> void:
-	if top >= data.sy:
-		data.resize(data.sx, top + 1, data.sz)
-		_refresh_layers()
-		preview.rebuild_all(data)
-
-
-func paint_cell(c: Vector3i, erase: bool) -> void:
-	if c.x < 0 or c.z < 0 or c.x >= data.sx or c.z >= data.sz:
-		return
-	_ensure_height(layer + brush_height - 1)
-	var ch := LevelData.AIR if erase else _tile()
-	for k in brush_height:
-		_put(c.x, layer + k, c.z, ch)
-
-
-func fill_rect(r: Rect2i, erase: bool) -> void:
-	_snapshot()
-	_ensure_height(layer + brush_height - 1)
-	var ch := LevelData.AIR if erase else _tile()
-	for z in range(r.position.y, r.end.y):
-		for x in range(r.position.x, r.end.x):
-			for k in brush_height:
-				_put(x, layer + k, z, ch)
-	_refresh_layers()
-
-
-func flood_fill(c: Vector3i, erase: bool) -> void:
-	if not data.in_bounds(c):
-		return
-	var from := data.get_cell(c.x, layer, c.z)
-	var to := LevelData.AIR if erase else _tile()
-	if from == to:
-		return
-	_snapshot()
-	var todo := [Vector2i(c.x, c.z)]
-	var n := 0
-	while not todo.is_empty() and n < 200000:
-		var p: Vector2i = todo.pop_back()
-		if p.x < 0 or p.y < 0 or p.x >= data.sx or p.y >= data.sz or data.get_cell(p.x, layer, p.y) != from:
-			continue
-		_put(p.x, layer, p.y, to)
-		n += 1
-		todo.append_array([p + Vector2i(1, 0), p + Vector2i(-1, 0), p + Vector2i(0, 1), p + Vector2i(0, -1)])
-	_refresh_layers()
-
-
-func pick(c: Vector3i) -> void:
-	var ch := data.get_cell(c.x, layer, c.z)
-	if ch == LevelData.AIR:
-		ch = data.get_cell(c.x, layer - 1, c.z)
-	if ch == LevelData.AIR:
-		return
-	set_surface(data.surface_of(ch))
-	set_shape(data.shape_of(ch))
-
-
-## Q / E: turn the ramp (from a block: start with a north ramp).
-func turn_ramp(dir: int) -> void:
-	var order := ["ramp_n", "ramp_e", "ramp_s", "ramp_w"]
-	var i := order.find(shape)
-	set_shape("ramp_n" if i < 0 else order[posmod(i + dir, 4)])
-
-
-func copy_layer_below() -> void:
-	if layer <= 0:
-		return
-	_snapshot()
-	for z in data.sz:
-		for x in data.sx:
-			_put(x, layer, z, data.get_cell(x, layer - 1, z))
-	_refresh_layers()
-
-
-## Empties the selected layers (one undo step).
-func clear_layer() -> void:
-	_snapshot()
-	for y in selected_layers():
-		for z in data.sz:
-			for x in data.sx:
-				_put(x, y, z, LevelData.AIR)
-	_refresh_layers()
-
-
-func insert_layer() -> void:
-	_snapshot()
-	data.resize(data.sx, data.sy + 1, data.sz)
-	for y in range(data.sy - 1, layer, -1):
-		for z in data.sz:
-			for x in data.sx:
-				data.set_cell(x, y, z, data.get_cell(x, y - 1, z))
-	for z in data.sz:
-		for x in data.sx:
-			data.set_cell(x, layer, z, LevelData.AIR)
-	_shift_objects_above(data.layer_y(layer), data.cell_h)
-	_full_rebuild()
-
-
-func remove_layer() -> void:
-	if data.sy <= 1:
-		return
-	_snapshot()
-	for y in range(layer, data.sy - 1):
-		for z in data.sz:
-			for x in data.sx:
-				data.set_cell(x, y, z, data.get_cell(x, y + 1, z))
-	data.resize(data.sx, data.sy - 1, data.sz)
-	_shift_objects_above(data.layer_y(layer) + data.cell_h, -data.cell_h)
-	layer = mini(layer, data.sy - 1)
-	_full_rebuild()
-
-
-func _shift_objects_above(y: float, dy: float) -> void:
-	for o in data.objects:
-		if o.has("pos") and o.pos.y >= y - 0.01:
-			o.pos.y += dy
-
-
-# --- selection copy / paste (all layers the copy was taken from)
-
-func copy_selection() -> void:
-	if selection_rect.size == Vector2i.ZERO:
-		return
-	var r := selection_rect
-	var cells := PackedStringArray()
-	for y in range(layer, data.sy):
-		var rows := ""
-		var any := false
-		for z in range(r.position.y, r.end.y):
-			for x in range(r.position.x, r.end.x):
-				var ch := data.get_cell(x, y, z)
-				rows += ch
-				any = any or ch != LevelData.AIR
-		if not any and y > layer:
-			break
-		cells.append(rows)
-	var pal := {}
-	for rows in cells:
-		for ch in rows:
-			if ch != LevelData.AIR:
-				pal[ch] = data.palette[ch].duplicate()
-	_clipboard = {"size": r.size, "layers": cells, "palette": pal}
-	_toast("Copied %dx%d cells, %d layers" % [r.size.x, r.size.y, cells.size()])
-
-
-func paste_at(c: Vector3i) -> void:
-	if _clipboard.is_empty():
-		return
-	_snapshot()
-	var s: Vector2i = _clipboard.size
-	var layers: PackedStringArray = _clipboard.layers
-	_ensure_height(layer + layers.size() - 1)
-	for k in layers.size():
-		var rows: String = layers[k]
-		for z in s.y:
-			for x in s.x:
-				var ch := rows[z * s.x + x]
-				if ch == LevelData.AIR:
-					continue
-				var p: Dictionary = _clipboard.palette[ch]
-				_put(c.x + x, layer + k, c.z + z, data.tile_char(p.surface, p.shape))
-	selection_rect = Rect2i(Vector2i(c.x, c.z), s)
-	_refresh_layers()
-
-
-func delete_selection() -> void:
-	if not selected_objects.is_empty():
-		_snapshot()
-		selected_objects.sort()
-		for k in range(selected_objects.size() - 1, -1, -1):
-			data.objects.remove_at(selected_objects[k])
-		selected_objects.clear()
-		preview.rebuild_objects()
-		_refresh_props()
-		view.queue_redraw()
-		return
-	if selection_rect.size != Vector2i.ZERO:
-		_snapshot()
-		for z in range(selection_rect.position.y, selection_rect.end.y):
-			for x in range(selection_rect.position.x, selection_rect.end.x):
-				for k in brush_height:
-					_put(x, layer + k, z, LevelData.AIR)
-		_refresh_layers()
-
-
-# =========================================================================== objects
-
-func _snap(v: float, step: float) -> float:
-	return roundf(v / step) * step
-
-
-## Puts the selected object kind at a map point (snapped to cell centers, on the current layer).
-func place_object(w: Vector2) -> void:
-	var c := data.cell_at(Vector3(w.x, 0, w.y))
-	var center := data.cell_min(c.x, layer, c.z) + Vector3(data.cell_w * 0.5, 0, data.cell_w * 0.5)
-	var o := {}
-	if object_kind.begins_with("pickup:"):
-		o = {"kind": "pickup", "item": object_kind.substr(7)}
-	elif object_kind.begins_with("spawn:"):
-		o = {"kind": "spawn", "yaw": 0.0, "team": int(object_kind.substr(6))}
-	elif object_kind.begins_with("model:"):
-		o = {"kind": "model", "file": object_kind.substr(6), "yaw": 0.0, "scale": 1.0, "ghost": false}
+func _restore(s: Array) -> void:
+	var size: Vector3i = s[3]
+	var regrid: bool = size != Vector3i(data.sx, data.sy, data.sz) or s[4] != data.origin
+	data.cells = s[0].duplicate()
+	data.objects = s[1].duplicate(true)
+	data.palette = s[2].duplicate(true)
+	data.sx = size.x
+	data.sy = size.y
+	data.sz = size.z
+	data.origin = s[4]
+	data.level_name = s[5]
+	data.bots = s[6]
+	if regrid:
+		_full_rebuild()
 	else:
-		match object_kind:
-			"spawn": o = {"kind": "spawn", "yaw": 0.0, "team": 0}
-			"waypoint": o = {"kind": "waypoint"}
-			"pad": o = {"kind": "pad", "vel": Vector3(0, 14, 0), "size": Vector2(2, 2)}
-			"dummy": o = {"kind": "dummy", "yaw": 0.0, "mode": "normal"}
-			"sign": o = {"kind": "sign", "yaw": 0.0, "text": "sign"}
-			"teleporter":
-				o = {"kind": "teleporter", "name": _free_teleporter_name(), "target": "", "yaw": 0.0}
-				# pair it with the last teleporter that has no target yet
-				for other in data.objects:
-					if other.kind == "teleporter" and other.target == "":
-						other.target = o.name
-						o.target = other.name
-						break
-	o["pos"] = center
-	_snapshot()
-	data.objects.append(o)
-	selected_objects = [data.objects.size() - 1]
-	preview.rebuild_objects()
-	_refresh_props()
-	view.queue_redraw()
+		_pending_cells.clear()
+		builder.build(data)
+		_rebuild_objects()
 
 
-func _free_teleporter_name() -> String:
-	var n := 1
-	while true:
-		var nm := "tp%d" % n
-		if data.objects.filter(func(o: Dictionary) -> bool: return o.kind == "teleporter" and o.name == nm).is_empty():
-			return nm
-		n += 1
-	return ""
+# =========================================================================== objects in the scene
 
-
-func object_at(w: Vector2, v: EditorLayerView) -> int:
-	var best := -1
-	var best_d := maxf(0.7, 14.0 / v.zoom)
+func _rebuild_objects() -> void:
+	builder.build_objects()
+	builder.preview_objects()
+	_model_bodies.clear()
+	for n in builder._objects_root.get_children():
+		if n is StaticBody3D:
+			_model_bodies.append(n.get_rid())
+	for c in _picks.get_children():
+		c.free()
 	for i in data.objects.size():
-		var o: Dictionary = data.objects[i]
-		if not o.has("pos"):
-			continue
-		var on_layer := v._in_layer(data, o.pos.y)
-		if o.kind == "model" and not on_layer:
-			on_layer = true   # models span layers; pick them by their origin
-		if not on_layer:
-			continue
-		var d := Vector2(o.pos.x, o.pos.z).distance_to(w)
-		if o.kind == "pad":
-			d = maxf(0.0, d - minf(o.size.x, o.size.y) * 0.5)
-		if d < best_d:
-			best_d = d
-			best = i
-	return best
+		var body := StaticBody3D.new()
+		body.collision_layer = LAYER_PICK
+		body.collision_mask = 0
+		body.set_meta("index", i)
+		for s in _pick_shapes(data.objects[i]):
+			var cs := CollisionShape3D.new()
+			cs.shape = s[0]
+			cs.transform = s[1]
+			body.add_child(cs)
+		_picks.add_child(body)
 
 
-func select_object(i: int, add: bool) -> void:
-	if add:
-		if i in selected_objects:
-			selected_objects.erase(i)
-		else:
-			selected_objects.append(i)
-	else:
-		selected_objects = [i]
-	_refresh_props()
-	view.queue_redraw()
-
-
-func delete_object_at(w: Vector2, v: EditorLayerView) -> void:
-	var i := object_at(w, v)
-	if i < 0:
-		return
-	_snapshot()
-	data.objects.remove_at(i)
-	selected_objects.clear()
-	preview.rebuild_objects()
-	_refresh_props()
-	view.queue_redraw()
-
-
-## Drags object i (and every other selected object with it) so i's origin is at map point w,
-## snapped to 0.5 m (`fine`: 0.1 m).
-func move_object_to(i: int, w: Vector2, fine := false) -> void:
-	var o: Dictionary = data.objects[i]
-	var step := 0.1 if fine else data.cell_w * 0.5
-	var nx := _snap(w.x - data.origin.x, step) + data.origin.x
-	var nz := _snap(w.y - data.origin.z, step) + data.origin.z
-	var d := Vector3(nx - o.pos.x, 0, nz - o.pos.z)
-	if d.length() < 0.001:
-		return
-	var moved := selected_objects.duplicate() if i in selected_objects else [i]
-	for k in moved:
-		if data.objects[k].has("pos"):
-			data.objects[k].pos += d
-	preview.rebuild_objects()
-	view.queue_redraw()
-	_refresh_props()
-
-
-## Arrow keys / Shift+PgUp/PgDn: moves the selected objects by `d`.
-func nudge_selected(d: Vector3) -> void:
-	if selected_objects.is_empty():
-		return
-	_snapshot()
-	for k in selected_objects:
-		if data.objects[k].has("pos"):
-			data.objects[k].pos += d
-	preview.rebuild_objects()
-	view.queue_redraw()
-	_refresh_props()
-
-
-## Q / E in the object tool: turns the selected objects around their middle (each one also turns).
-func rotate_selected(deg: float) -> void:
-	if selected_objects.is_empty():
-		return
-	_snapshot()
-	var center := Vector3.ZERO
-	for k in selected_objects:
-		center += data.objects[k].get("pos", Vector3.ZERO)
-	center /= selected_objects.size()
-	var r := deg_to_rad(deg)
-	for k in selected_objects:
-		var o: Dictionary = data.objects[k]
-		if o.has("pos"):
-			var rel: Vector3 = o.pos - center
-			o.pos = center + Vector3(rel.x * cos(r) + rel.z * sin(r), rel.y, -rel.x * sin(r) + rel.z * cos(r))
-		if o.has("yaw"):
-			o.yaw = wrapf(o.yaw + deg, -180.0, 180.0)
-		if o.has("vel"):   # jump pads: turn the launch direction too
-			var v: Vector3 = o.vel
-			o.vel = Vector3(v.x * cos(r) + v.z * sin(r), v.y, -v.x * sin(r) + v.z * cos(r))
-	preview.rebuild_objects()
-	view.queue_redraw()
-	_refresh_props()
-
-
-var _object_clipboard: Array = []
-
-
-func copy_objects() -> void:
-	_object_clipboard = []
-	for k in selected_objects:
-		_object_clipboard.append(data.objects[k].duplicate(true))
-	_toast("Copied %d objects" % _object_clipboard.size())
-
-
-## Pastes copied objects so their first one lands at the mouse, on the current layer (layout kept).
-func paste_objects(at: Vector2) -> void:
-	if _object_clipboard.is_empty():
-		return
-	_snapshot()
-	var first: Vector3 = _object_clipboard[0].get("pos", Vector3.ZERO)
-	var target := Vector3(_snap(at.x - data.origin.x, 0.5) + data.origin.x, data.layer_y(layer),
-		_snap(at.y - data.origin.z, 0.5) + data.origin.z)
-	selected_objects.clear()
-	for o in _object_clipboard:
-		var c: Dictionary = o.duplicate(true)
-		if c.has("pos"):
-			c.pos = target + (c.pos - first)
-		if c.kind == "teleporter":
-			c.name = _free_teleporter_name()
-		data.objects.append(c)
-		selected_objects.append(data.objects.size() - 1)
-	preview.rebuild_objects()
-	view.queue_redraw()
-	_refresh_props()
-
-
-func duplicate_objects() -> void:
-	if selected_objects.is_empty():
-		return
-	copy_objects()
-	var first: Vector3 = _object_clipboard[0].get("pos", Vector3.ZERO)
-	_snapshot()
-	selected_objects.clear()
-	for o in _object_clipboard:
-		var c: Dictionary = o.duplicate(true)
-		if c.has("pos"):
-			c.pos += Vector3(data.cell_w, 0, data.cell_w)
-		if c.kind == "teleporter":
-			c.name = _free_teleporter_name()
-		data.objects.append(c)
-		selected_objects.append(data.objects.size() - 1)
-	preview.rebuild_objects()
-	view.queue_redraw()
-	_refresh_props()
-
-
-# --- properties panel
-
-func _refresh_props() -> void:
-	for c in _props.get_children():
-		c.queue_free()
-	if selected_objects.size() == 1 and selected_objects[0] < data.objects.size():
-		_object_props(selected_objects[0])
-	else:
-		_level_props()
-
-
-func _row(label: String) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	var l := Label.new()
-	l.text = label
-	l.custom_minimum_size = Vector2(80, 0)
-	h.add_child(l)
-	_props.add_child(h)
-	return h
-
-
-func _num(parent: Control, value: float, step: float, cb: Callable, lo := -10000.0, hi := 10000.0) -> SpinBox:
-	var s := SpinBox.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = step
-	s.value = value
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.value_changed.connect(cb)
-	parent.add_child(s)
-	return s
-
-
-func _object_props(i: int) -> void:
-	var o: Dictionary = data.objects[i]
-	_props.add_child(_heading(o.kind.capitalize() + ("  " + o.file if o.kind == "model" else "")))
-	var change := func(apply: Callable) -> void:
-		_snapshot()
-		apply.call()
-		preview.rebuild_objects()
-		view.queue_redraw()
-	if o.has("pos"):
-		var r := _row("Position")
-		for axis in 3:
-			_num(r, o.pos[axis], 0.05, func(v: float) -> void: change.call(func() -> void: o.pos[axis] = v))
-	if o.has("yaw"):
-		_num(_row("Yaw"), o.yaw, 15.0, func(v: float) -> void: change.call(func() -> void: o.yaw = v), -360, 360)
+## Boxes you can look at for an object: a model's cubes, a spawn's body, a pad's plate ...
+func _pick_shapes(o: Dictionary) -> Array:
+	var box := func(size: Vector3, center: Vector3) -> Array:
+		var b := BoxShape3D.new()
+		b.size = size
+		return [b, Transform3D(Basis(), center)]
+	var p: Vector3 = o.get("pos", Vector3.ZERO)
 	match o.kind:
-		"spawn":
-			var ob := OptionButton.new()
-			for n in LevelData.SPAWN_NAMES:
-				ob.add_item(n)
-			ob.select(clampi(int(o.get("team", 0)), 0, 2))
-			ob.tooltip_text = "Free for all uses every spawn. In team modes team 1 spawns only on team 1 spawns, team 2 on team 2 spawns."
-			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.team = k))
-			_row("Team").add_child(ob)
-		"pickup":
-			var ob := OptionButton.new()
-			for it in ITEMS:
-				ob.add_item(it)
-			ob.select(maxi(0, ITEMS.find(o.item)))
-			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.item = ITEMS[k]))
-			_row("Item").add_child(ob)
-		"pad":
-			var r := _row("Launch")
-			for axis in 3:
-				_num(r, o.vel[axis], 0.5, func(v: float) -> void: change.call(func() -> void: o.vel[axis] = v), -60, 60)
-			var r2 := _row("Size")
-			for axis in 2:
-				_num(r2, o.size[axis], 0.5, func(v: float) -> void: change.call(func() -> void: o.size[axis] = v), 0.5, 20)
-		"dummy":
-			var ob := OptionButton.new()
-			for m in DUMMY_MODES:
-				ob.add_item(m)
-			ob.select(maxi(0, DUMMY_MODES.find(o.mode)))
-			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.mode = DUMMY_MODES[k]))
-			_row("Mode").add_child(ob)
-		"sign":
-			var le := LineEdit.new()
-			le.text = o.text
-			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			le.text_submitted.connect(func(t: String) -> void: change.call(func() -> void: o.text = t))
-			_row("Text").add_child(le)
-		"teleporter":
-			var le := LineEdit.new()
-			le.text = o.name
-			le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			le.text_submitted.connect(func(t: String) -> void: change.call(func() -> void:
-				for other in data.objects:   # keep links to it
-					if other.kind == "teleporter" and other.target == o.name:
-						other.target = t
-				o.name = t))
-			_row("Name").add_child(le)
-			var ob := OptionButton.new()
-			var names := ["(none)"]
-			for other in data.objects:
-				if other.kind == "teleporter" and other != o:
-					names.append(other.name)
-			for n in names:
-				ob.add_item(n)
-			ob.select(maxi(0, names.find(o.target)))
-			ob.item_selected.connect(func(k: int) -> void: change.call(func() -> void: o.target = "" if k == 0 else names[k]))
-			_row("Goes to").add_child(ob)
-			var hint := Label.new()
-			hint.text = "Yaw = the direction you face when you arrive here"
-			hint.add_theme_color_override("font_color", Color("83769c"))
-			_props.add_child(hint)
 		"model":
-			_num(_row("Scale"), o.scale, 0.05, func(v: float) -> void: change.call(func() -> void: o.scale = v), 0.05, 20)
-			var cb := CheckBox.new()
-			cb.text = "Ghost (no collision)"
-			cb.button_pressed = o.ghost
-			cb.toggled.connect(func(on: bool) -> void: change.call(func() -> void: o.ghost = on))
-			_props.add_child(cb)
-	var del := Button.new()
-	del.text = "Delete (Del)"
-	del.pressed.connect(delete_selection)
-	_props.add_child(del)
+			var m := BBModel.load_model(BBModel.DIR + o.file)
+			if m == null:
+				return [box.call(Vector3.ONE, p + Vector3(0, 0.5, 0))]
+			var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(o.yaw)).scaled(Vector3.ONE * o.scale), p)
+			var out := []
+			for s in m.collision():
+				out.append([s[0], xf * s[1]])
+			if out.is_empty():
+				var b := BoxShape3D.new()
+				b.size = m.bounds.size.max(Vector3.ONE * 0.1)
+				out.append([b, xf * Transform3D(Basis(), m.bounds.get_center())])
+			return out
+		"spawn", "dummy": return [box.call(Vector3(0.8, 1.8, 0.8), p + Vector3(0, 0.9, 0))]
+		"pickup": return [box.call(Vector3(1.0, 1.2, 1.0), p + Vector3(0, 0.6, 0))]
+		"pad": return [box.call(Vector3(o.size.x, 0.3, o.size.y), p + Vector3(0, 0.15, 0))]
+		"teleporter": return [box.call(Vector3(1.6, 2.2, 1.6), p + Vector3(0, 1.1, 0))]
+		"sign": return [box.call(Vector3(1.2, 0.5, 1.2), p)]
+		"waypoint": return [box.call(Vector3(0.4, 0.4, 0.4), p + Vector3(0, 0.15, 0))]
+	return [box.call(Vector3(0.5, 0.5, 0.5), p)]
 
 
-func _level_props() -> void:
-	_props.add_child(_heading("Level"))
-	var le := LineEdit.new()
-	le.text = data.level_name
-	le.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	le.text_submitted.connect(func(t: String) -> void:
-		_snapshot()
-		data.level_name = t
-		_update_title())
-	_row("Name").add_child(le)
-	_num(_row("Bots"), data.bots, 1, func(v: float) -> void:
-		_snapshot()
-		data.bots = int(v), -1, 12).tooltip_text = "Bots offline on this level (-1 = Feel Studio's bots.count)"
-	var info := Label.new()
-	info.text = "%d x %d cells, %d layers\ncell %s m, layer %s m\n%d spawns, %d pickups, %d models" % [
-		data.sx, data.sz, data.sy, LevelData._n(data.cell_w), LevelData._n(data.cell_h),
-		data.objects_of("spawn").size(), data.objects_of("pickup").size(), data.objects_of("model").size()]
-	_props.add_child(info)
-	var r := _row("Grow")
-	_btn(r, "N", func() -> void: grow(Vector3i(0, 0, -8)), "8 cells more to the north")
-	_btn(r, "S", func() -> void: grow(Vector3i(0, 0, 8)), "8 cells more to the south")
-	_btn(r, "W", func() -> void: grow(Vector3i(-8, 0, 0)), "8 cells more to the west")
-	_btn(r, "E", func() -> void: grow(Vector3i(8, 0, 0)), "8 cells more to the east")
-	_btn(r, "Crop", crop, "Cut the empty border away")
+func _object_aabb(i: int) -> AABB:
+	var out := AABB()
+	var first := true
+	for s in _pick_shapes(data.objects[i]):
+		var b: BoxShape3D = s[0]
+		var a: AABB = s[1] * AABB(-b.size * 0.5, b.size)
+		out = a if first else out.merge(a)
+		first = false
+	return out
 
 
-## Grows the grid by `by` cells (negative = on the low side).
-func grow(by: Vector3i) -> void:
-	_snapshot()
-	var shift := Vector3i(maxi(0, -by.x), 0, maxi(0, -by.z))
-	data.resize(data.sx + absi(by.x), data.sy + absi(by.y), data.sz + absi(by.z), shift)
-	_full_rebuild()
+## Rebuilds models when their files change (Blockbench saves).
+func _check_models() -> void:
+	var changed := false
+	for m in BBModel.list():
+		var t := FileAccess.get_modified_time(BBModel.DIR + m)
+		if _model_mtimes.get(m, t) != t:
+			changed = true
+		_model_mtimes[m] = t
+	if changed and data:
+		_rebuild_objects()
 
 
-func crop() -> void:
-	var b := data.used_bounds()
-	if b.is_empty():
-		return
-	_snapshot()
-	var lo: Vector3i = b[0]
-	var hi: Vector3i = b[1]
-	var shift := Vector3i(-lo.x, 0, -lo.z)
-	data.resize(hi.x - lo.x + 1, data.sy, hi.z - lo.z + 1, shift)
-	_full_rebuild()
+# =========================================================================== level settings, play, nav
+
+func set_level_name(n: String) -> void:
+	change_level(func() -> void: data.level_name = n)
 
 
-# =========================================================================== play + bake
+func set_bots(n: int) -> void:
+	change_level(func() -> void: data.bots = n)
+
 
 func play() -> void:
-	if path == "" or dirty:
-		if path == "":
-			_save_dialog.popup_centered_ratio(0.6)
-			return
+	if path == "":
+		ui.ask_save_as()
+		return
+	if dirty:
 		save()
+	_save_view()
 	var args := ["--path", ProjectSettings.globalize_path("res://"), "--", "--level", ProjectSettings.globalize_path(path)]
 	OS.create_process(OS.get_executable_path(), args)
-	_toast("Started the game with " + path.get_file())
+	ui.toast("Started the game with " + path.get_file())
 
 
 func bake_nav() -> void:
 	if _bake_thread:
-		_toast("Already baking...")
+		ui.toast("Already baking...")
 		return
 	if path == "" or dirty:
 		save()
@@ -1189,8 +1041,9 @@ func _poll_bake() -> void:
 	if _bake_thread == null:
 		return
 	if _bake_thread.is_alive():
-		_status.text = "  Baking nav... %d s" % ((Time.get_ticks_msec() - _bake_started) / 1000)
+		ui.status_extra = "Baking nav... %d s" % ((Time.get_ticks_msec() - _bake_started) / 1000)
 		return
+	ui.status_extra = ""
 	var code: int = _bake_thread.wait_to_finish()
 	_bake_thread = null
 	var out := "\n".join(_bake_output)
@@ -1199,172 +1052,10 @@ func _poll_bake() -> void:
 		if line.begins_with("[nav]"):
 			last = line
 	nav = NavGraph.load_for_level(path)
-	view.queue_redraw()
-	_toast(last if code == 0 and last != "" else "Bake failed (%d): %s" % [code, out.right(300)])
+	ui.toast(last if code == 0 and last != "" else "Bake failed (%d): %s" % [code, out.right(200)])
 
 
-# =========================================================================== frame + keys
-
-func _process(delta: float) -> void:
-	Tiles.poll(delta)
-	if not _pending_cells.is_empty():
-		preview.rebuild_cells(_pending_cells.keys())
-		_pending_cells.clear()
-		view.queue_redraw()
-		dirty = true
-		_update_title()
-	_poll_bake()
-	_model_poll -= delta
-	if _model_poll <= 0.0:
-		_model_poll = 1.0
-		_check_models()
-
-
-## Rebuilds models when their files change (Blockbench saves).
-func _check_models() -> void:
-	var changed := false
-	for m in BBModel.list():
-		var t := FileAccess.get_modified_time(BBModel.DIR + m)
-		if _model_mtimes.get(m, t) != t:
-			changed = true
-		_model_mtimes[m] = t
-	if _model_mtimes.size() != _objects.item_count - 11 and _objects.item_count > 0:
-		_fill_objects()
-	if changed and data:
-		preview.rebuild_objects()
-		view.queue_redraw()
-
-
-## Arrow keys, Q / E and Shift+PgUp/PgDn on selected objects. Handled here, before the GUI: otherwise the
-## arrows first move the keyboard focus from control to control.
-func _input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or data == null or event.ctrl_pressed:
-		return
-	var focus := get_viewport().gui_get_focus_owner()
-	if focus is LineEdit or focus is SpinBox or focus is TextEdit:
-		return
-	if _open_dialog.visible or _save_dialog.visible:
-		return
-	if _object_key(event):
-		get_viewport().set_input_as_handled()
-
-
-func _object_key(k: InputEventKey) -> bool:
-	if tool != "object" or selected_objects.is_empty():
-		return false
-	if not (k.keycode in [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN, KEY_Q, KEY_E] \
-			or k.shift_pressed and k.keycode in [KEY_PAGEUP, KEY_PAGEDOWN]):
-		return false
-	var fine := k.shift_pressed
-	var step := 0.1 if fine else data.cell_w * 0.5
-	match k.keycode:
-		KEY_LEFT: nudge_selected(Vector3(-step, 0, 0))
-		KEY_RIGHT: nudge_selected(Vector3(step, 0, 0))
-		KEY_UP: nudge_selected(Vector3(0, 0, -step))
-		KEY_DOWN: nudge_selected(Vector3(0, 0, step))
-		KEY_Q: rotate_selected(15.0 if fine else 90.0)
-		KEY_E: rotate_selected(-15.0 if fine else -90.0)
-		KEY_PAGEUP: nudge_selected(Vector3(0, data.cell_h, 0))
-		KEY_PAGEDOWN: nudge_selected(Vector3(0, -data.cell_h, 0))
-	return true
-
-
-func _unhandled_key_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or data == null:
-		return
-	var k: InputEventKey = event
-	var focus := get_viewport().gui_get_focus_owner()
-	if focus is LineEdit or focus is SpinBox:
-		return
-	var objects := tool == "object"
-	if k.ctrl_pressed:
-		match k.keycode:
-			KEY_Z: undo()
-			KEY_Y: redo()
-			KEY_S: save()
-			KEY_C:
-				if objects: copy_objects()
-				else: copy_selection()
-			KEY_V:
-				if objects: paste_objects(view.screen_to_world(view.get_local_mouse_position()))
-				else: paste_at(view.hover)
-			KEY_D:
-				if objects: duplicate_objects()
-			_: return
-	elif _object_key(k):
-		pass
-	else:
-		match k.keycode:
-			KEY_B: set_tool("brush")
-			KEY_R: set_tool("rect")
-			KEY_F: set_tool("fill")
-			KEY_I: set_tool("pick")
-			KEY_S: set_tool("select")
-			KEY_O: set_tool("object")
-			KEY_Q: turn_ramp(-1)
-			KEY_E: turn_ramp(1)
-			KEY_PAGEUP: set_layer(layer + 1)
-			KEY_PAGEDOWN: set_layer(layer - 1)
-			KEY_DELETE: delete_selection()
-			KEY_F5: play()
-			KEY_ESCAPE:
-				selection_rect = Rect2i()
-				selected_objects.clear()
-				_refresh_props()
-				view.queue_redraw()
-			_: return
-	get_viewport().set_input_as_handled()
-
-
-func _exit_tree() -> void:
-	if _bake_thread:
-		_bake_thread.wait_to_finish()
-
-
-# =========================================================================== dev: screenshots
-
-## `-- --edit LEVEL --editor-shots DIR`: a few scripted screenshots, then quit (for checking the editor).
-func _dev_shots(dir: String) -> void:
-	DirAccess.make_dir_recursive_absolute(dir)
-	var shot := func(n: String) -> void:
-		for k in 4:
-			await get_tree().process_frame
-		RenderingServer.force_draw()
-		get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
-		print("[editor-shot] ", n)
-	await shot.call("01_layer2")
-	set_layer(9)
-	await shot.call("02_layer9")
-	preview.cut = true
-	set_layer(9)
-	await shot.call("03_layer9_cut")
-	# paint a little building: a 6x4 floor, a ramp up, walls
-	set_layer(2)
-	set_surface("wood")
-	set_shape("block")
-	fill_rect(Rect2i(Vector2i(40, 40), Vector2i(6, 4)), false)
-	set_shape("ramp_e")
-	fill_rect(Rect2i(Vector2i(39, 40), Vector2i(1, 4)), false)
-	set_layer(3)
-	set_shape("block")
-	set_surface("brick")
-	brush_height = 3
-	fill_rect(Rect2i(Vector2i(45, 40), Vector2i(1, 4)), false)
-	brush_height = 1
-	object_kind = "pickup:weapon:rocket"
-	place_object(Vector2(data.origin.x + 42.5, data.origin.z + 41.5))
-	set_layer(2)
-	object_kind = "model:example_arch.bbmodel"
-	place_object(Vector2(data.origin.x + 42.5, data.origin.z + 47.5))
-	set_layer(5)
-	view.zoom = 40.0
-	view.pan = view.size * 0.5 - Vector2(42, 42) * 40.0
-	await shot.call("04_painted")
-	preview.cut = false
-	set_layer(5)
-	await shot.call("05_model")
-	undo()
-	undo()
-	undo()
-	await shot.call("06_undone")
-	get_tree().quit()
+func back_to_menu() -> void:
+	_save_view()
+	capture_mouse(false)
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")

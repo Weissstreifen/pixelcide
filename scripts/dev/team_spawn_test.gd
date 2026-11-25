@@ -9,19 +9,9 @@ func _run() -> void:
 	await get_tree().process_frame
 	var ed: LevelEditor = get_parent()
 	var d := ed.data
-	ed.set_layer(1)
 	for kind in ["spawn:1", "spawn:2", "spawn"]:
-		ed.object_kind = kind
-		ed.place_object(Vector2(2.0 + d.objects.size() % 7, 3.0))
+		ed.add_object(ed.make_object(EditorItems.by_id(kind), Vector3(2.0 + d.objects.size() % 7, 0.0, 3.0), 0.0))
 	var placed := d.objects.slice(d.objects.size() - 3)
-	if Game._arg_value("--out") != "":   # a screenshot of the markers (green any, red 1, blue 2)
-		ed.view.zoom = 60.0
-		var c := Vector2(placed[1].pos.x, placed[1].pos.z)   # the middle one
-		ed.view.pan = ed.view.size * 0.5 - (c - Vector2(d.origin.x, d.origin.z)) * ed.view.zoom
-		ed.view.queue_redraw()
-		await get_tree().process_frame
-		RenderingServer.force_draw()
-		get_viewport().get_texture().get_image().save_png(Game._arg_value("--out") + "/team_spawns.png")
 	print("[teamspawn] placed teams %s" % [placed.map(func(o: Dictionary) -> int: return o.team)])
 	var text := d.to_text()
 	var lines := Array(text.split("\n")).filter(func(l: String) -> bool: return l.begins_with("spawn "))

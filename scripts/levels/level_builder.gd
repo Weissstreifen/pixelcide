@@ -175,12 +175,19 @@ func _add_chunk(k: Vector2i, r: Dictionary) -> void:
 ## Rebuilds the chunks that hold any of these cells (and their neighbors' faces).
 func rebuild_cells(cells: Array) -> void:
 	var todo := {}
+	var n := TileMesher.CHUNK
 	for c: Vector3i in cells:
-		for dx in [-1, 0, 1]:
-			for dz in [-1, 0, 1]:
-				var x: int = clampi(c.x + dx, 0, data.sx - 1)
-				var z: int = clampi(c.z + dz, 0, data.sz - 1)
-				todo[Vector2i(x / TileMesher.CHUNK, z / TileMesher.CHUNK)] = true
+		var k := Vector2i(c.x / n, c.z / n)
+		todo[k] = true
+		# a neighbor chunk only when the cell is on its edge (its faces toward the cell change)
+		var dx := -1 if c.x % n == 0 else (1 if c.x % n == n - 1 else 0)
+		var dz := -1 if c.z % n == 0 else (1 if c.z % n == n - 1 else 0)
+		if dx != 0:
+			todo[Vector2i(clampi((c.x + dx) / n, 0, (data.sx - 1) / n), k.y)] = true
+		if dz != 0:
+			todo[Vector2i(k.x, clampi((c.z + dz) / n, 0, (data.sz - 1) / n))] = true
+		if dx != 0 and dz != 0:
+			todo[Vector2i(clampi((c.x + dx) / n, 0, (data.sx - 1) / n), clampi((c.z + dz) / n, 0, (data.sz - 1) / n))] = true
 	for k in todo:
 		rebuild_chunk(k)
 
