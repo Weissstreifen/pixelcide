@@ -450,7 +450,7 @@ func _process(delta: float) -> void:
 		_center.text = ""   # back alive
 
 	# --- labels
-	_health.text = "+ %d" % int(ceil(f.health))
+	_health.text = "%d/%d" % [int(ceil(f.health)), int(Tuning.f("char.max_health"))]
 	_health.modulate = Color("ff004d") if f.health < 30 else Color.WHITE
 	var inv := f.ammo_of(f.weapon)
 	var reserve: String = "inf" if Weapons.infinite(f.weapon) else str(inv.reserve)
