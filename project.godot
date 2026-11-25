@@ -12,9 +12,11 @@ config_version=5
 
 config/name="Paper Arena"
 config/description="Oldschool arena shooter with paper-thin 8x8 pixel characters"
-run/main_scene="res://scenes/menu.tscn"
+run/main_scene="res://scenes/splash.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
+boot_splash/bg_color=Color(0.415686, 0.588235, 0.878431, 1)
+boot_splash/show_image=false
 
 [autoload]
 
@@ -45,3 +47,4 @@ textures/canvas_textures/default_texture_filter=0
 rendering_device/driver.windows="d3d12"
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.415686, 0.588235, 0.878431, 1)

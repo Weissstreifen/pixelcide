@@ -189,7 +189,7 @@ func _ready() -> void:
 	_mid = pages   # hidden while Controls / Crosshair are open (the layout keeps its space)
 	_show("home")
 
-	# bottom: the Weissstreifen mark; level editor, sprite lab
+	# bottom right: level editor, sprite lab (the Weissstreifen logo is on the splash)
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 18)
 	var bottom_margin := MarginContainer.new()
@@ -197,15 +197,6 @@ func _ready() -> void:
 		bottom_margin.add_theme_constant_override("margin_" + side, 30)
 	bottom_margin.add_child(bottom)
 	page.add_child(bottom_margin)
-	var logo := TextureRect.new()
-	logo.texture = load("res://assets/ui/logo.png")
-	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	logo.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	logo.custom_minimum_size = Vector2(102, 102)   # x1; the logo is 102 x 102
-	bottom.add_child(logo)
-	var by := UiStyle.caption("weissstreifen")
-	by.size_flags_vertical = Control.SIZE_SHRINK_END
-	bottom.add_child(by)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(spacer)
