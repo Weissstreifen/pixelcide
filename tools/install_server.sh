@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Installs (or updates) the Paper Arena dedicated server on this machine, in Docker:
-#   /home/<user>/pixel_shooter_server  (default user: ecsomie), started with docker compose up -d.
+# Installs (or updates) the Pixelcide dedicated server on this machine, in Docker:
+#   /home/<user>/pixelcide_server  (default user: ecsomie), started with docker compose up -d.
 #
 # On the server, as the user (it needs to be in the docker group) or with sudo:
 #
@@ -13,12 +13,12 @@
 # inside Docker (openD in a build stage, no compiler needed on the machine). Alternatively install a release
 # package:
 #
-#   tools/install_server.sh --package paper-arena-server-linux-x86_64.tar.gz
+#   tools/install_server.sh --package pixelcide-server-linux-x86_64.tar.gz
 #
 # Options:
 #   --package FILE   install a server package from the Forgejo release instead of building from source
 #   --user NAME      the user that owns and runs the server (default: ecsomie)
-#   --dir PATH       install here instead of /home/<user>/pixel_shooter_server
+#   --dir PATH       install here instead of /home/<user>/pixelcide_server
 #   --maps LIST      map rotation of a new install (default atoll,bastion,tanker,launchpad,treehouse; .env is kept)
 #   --port PORT      UDP port of a new install (default 27500; an existing .env is kept)
 #   --open-firewall  also allow the UDP port in ufw, if ufw is active (needs sudo)
@@ -59,7 +59,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 # --- checks
 id "$OWNER" > /dev/null 2>&1 || die "there is no user '$OWNER' (--user)"
 HOME_DIR=$(getent passwd "$OWNER" | cut -d: -f6)
-[ -n "$DIR" ] || DIR="$HOME_DIR/pixel_shooter_server"
+[ -n "$DIR" ] || DIR="$HOME_DIR/pixelcide_server"
 command -v docker > /dev/null || die "docker is not installed (https://docs.docker.com/engine/install/)"
 docker compose version > /dev/null 2>&1 || die "the docker compose plugin is missing (package docker-compose-plugin)"
 ME=$(id -un)
@@ -69,6 +69,15 @@ fi
 if [ "$ME" = "$OWNER" ] && ! docker info > /dev/null 2>&1; then
     die "$OWNER can't use docker: sudo usermod -aG docker $OWNER (then log in again), or run this with sudo"
 fi
+
+# --- the game was called Paper Arena: an old install in ~/pixel_shooter_server moves to the new place
+OLD_DIR="$HOME_DIR/pixel_shooter_server"
+if [ "$DIR" = "$HOME_DIR/pixelcide_server" ] && [ -d "$OLD_DIR" ] && [ ! -e "$DIR" ]; then
+    say "Moving the old install $OLD_DIR to $DIR (Paper Arena is Pixelcide now; .env is kept)"
+    (cd "$OLD_DIR" && docker compose down --remove-orphans) || true
+    mv "$OLD_DIR" "$DIR"
+fi
+docker rm -f paper-arena-server > /dev/null 2>&1 || true   # the old container (it would hold the port)
 
 # --- update the checkout first (building from source)
 if [ -z "$PACKAGE" ] && [ "$PULL" = 1 ] && [ -d "$REPO/.git" ]; then
@@ -97,8 +106,8 @@ if [ -n "$PACKAGE" ]; then
     [ -f "$PACKAGE" ] || die "no such file: $PACKAGE"
     say "Using the server package $PACKAGE"
     tar -xzf "$PACKAGE" -C "$WORK"
-    [ -f "$WORK/paper-arena-server/docker-compose.yml" ] || die "not a Paper Arena server package: $PACKAGE"
-    cp -r "$WORK/paper-arena-server/." "$NEW/"
+    [ -f "$WORK/pixelcide-server/docker-compose.yml" ] || die "not a Pixelcide server package: $PACKAGE"
+    cp -r "$WORK/pixelcide-server/." "$NEW/"
 else
     [ -f "$REPO/server/package/Dockerfile.source" ] || die "run this from a checkout of the repository (or give --package)"
     say "Building from the checkout in $REPO ($(git -C "$REPO" log -1 --format='%h %s' 2>/dev/null || echo 'no git'))"
@@ -174,7 +183,7 @@ sleep 2
 
 cat <<EOF
 
-Paper Arena server is running: UDP port $PORT, files in $DIR
+Pixelcide server is running: UDP port $PORT, files in $DIR
   Players join with:  <this server's address>:$PORT   (main menu > Join server)
   Logs:               cd $DIR && docker compose logs -f
   Stop / start:       docker compose down / docker compose up -d   (in $DIR)

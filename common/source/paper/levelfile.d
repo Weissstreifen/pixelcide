@@ -1,4 +1,4 @@
-/// Paper Arena level files (`levels/*.level`, version 2), read by the dedicated server.
+/// Pixelcide level files (`levels/*.level`, version 2), read by the dedicated server.
 /// The format is described in docs/level_format.md: a grid of cells in layers plus objects.
 /// The server only needs the objects (spawns, pickups); the grid is read too, for tools.
 module paper.levelfile;

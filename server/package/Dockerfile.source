@@ -1,4 +1,4 @@
-# Paper Arena dedicated server, built from the repository's source (used by tools/install_server.sh).
+# Pixelcide dedicated server, built from the repository's source (used by tools/install_server.sh).
 # Stage 1: openD's ldc2 compiles a static binary. Stage 2: the game for the bot clients (the Godot binary and
 # the project, imported). Stage 3: the image with the binary, the game, levels and rules.
 FROM debian:bookworm-slim AS build

@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Paper Arena"
+config/name="Pixelcide"
 config/description="Oldschool arena shooter with paper-thin 8x8 pixel characters"
 run/main_scene="res://scenes/splash.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

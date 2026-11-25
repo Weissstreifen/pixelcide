@@ -5,8 +5,8 @@
 services:
   paper-server:
     build: .
-    image: paper-arena-server
-    container_name: paper-arena-server
+    image: pixelcide-server
+    container_name: pixelcide-server
     restart: unless-stopped
     ports:
       - "${PORT:-27500}:${PORT:-27500}/udp"

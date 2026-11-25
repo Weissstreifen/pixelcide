@@ -1,4 +1,4 @@
-/// Wire format of the Paper Arena network protocol (docs/net_protocol.md, version 1).
+/// Wire format of the Pixelcide network protocol (docs/net_protocol.md, version 1).
 /// Little endian packet writer and a bounds checked reader, shared by the server and the test client.
 module protocol;
 
@@ -87,7 +87,7 @@ struct Reader {
     }
     string str8() { auto n = u8(); return cast(string) bytes(n).idup; }
     string str16() { auto n = u16(); return cast(string) bytes(n).idup; }
-    /// Checks magic and returns the packet kind, or 0 if this is not a Paper Arena packet.
+    /// Checks magic and returns the packet kind, or 0 if this is not a Pixelcide packet.
     ubyte header() {
         if (u32() != MAGIC) { ok = false; return 0; }
         auto k = u8();

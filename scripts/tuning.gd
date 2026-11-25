@@ -46,10 +46,38 @@ var _values: Dictionary = {}
 
 
 func _init() -> void:
+	_move_old_user_data()
 	_define_all()
 	for k in _order:
 		_values[k] = _defs[k].default
 	load_saved()
+
+
+## The game was called Paper Arena: its settings (keys, name, feel, editor) lived in the user folder of
+## that name. Copied once into the new one, so nobody loses them.
+static func _move_old_user_data() -> void:
+	var now := OS.get_user_data_dir()
+	var old := now.get_base_dir().path_join("Paper Arena")
+	if now.get_file() == "Paper Arena" or not DirAccess.dir_exists_absolute(old) \
+			or FileAccess.file_exists(now.path_join("settings.cfg")) or FileAccess.file_exists(now.path_join(".moved")):
+		return
+	DirAccess.make_dir_recursive_absolute(now)
+	_copy_dir(old, now)
+	var f := FileAccess.open(now.path_join(".moved"), FileAccess.WRITE)
+	if f:
+		f.store_string("copied from " + old + "\n")
+	print("[user data] settings copied from ", old)
+
+
+static func _copy_dir(from: String, to: String) -> void:
+	for f in DirAccess.get_files_at(from):
+		if not FileAccess.file_exists(to.path_join(f)):
+			DirAccess.copy_absolute(from.path_join(f), to.path_join(f))
+	for d in DirAccess.get_directories_at(from):
+		if d == "shader_cache" or d == "vulkan":
+			continue
+		DirAccess.make_dir_recursive_absolute(to.path_join(d))
+		_copy_dir(from.path_join(d), to.path_join(d))
 
 
 # --------------------------------------------------------------------------- definitions

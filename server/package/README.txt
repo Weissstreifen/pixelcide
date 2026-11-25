@@ -1,4 +1,4 @@
-Paper Arena dedicated server
+Pixelcide dedicated server
 ============================
 
 Start it (needs Docker with the compose plugin):

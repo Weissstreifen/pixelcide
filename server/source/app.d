@@ -1,4 +1,4 @@
-/// paper_server: dedicated UDP server for Paper Arena. See server/README.md and docs/net_protocol.md.
+/// paper_server: dedicated UDP server for Pixelcide. See server/README.md and docs/net_protocol.md.
 module app;
 
 import std.stdio : writeln, stderr;

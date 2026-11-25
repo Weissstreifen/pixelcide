@@ -71,7 +71,7 @@ static func snap_size(size: int) -> int:
 	return maxi(18, int(round(size / 9.0)) * 9)
 
 
-## "PAPER ARENA" in all eight colors, one per letter (the .rainbow title of the style guide).
+## "PIXELCIDE" in all eight colors, one per letter (the .rainbow title of the style guide).
 static func rainbow(text: String, size := FONT_TITLE) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 0)

@@ -65,8 +65,8 @@ func _ready() -> void:
 	top_gap.custom_minimum_size = Vector2(0, 48)
 	page.add_child(top_gap)
 
-	# title: PAPER ARENA in the eight colors, the letters bob in steps
-	_title = UiStyle.rainbow("PAPER ARENA", UiStyle.FONT_TITLE * 3 / 2)   # 108: whole font pixels
+	# title: PIXELCIDE in the eight colors, the letters bob in steps
+	_title = UiStyle.rainbow("PIXELCIDE", UiStyle.FONT_TITLE * 3 / 2)   # 108: whole font pixels
 	page.add_child(_title)
 
 	var mid := CenterContainer.new()

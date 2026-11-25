@@ -1,4 +1,4 @@
-# Paper Arena
+# Pixelcide
 
 Oldschool arena shooter (Godot 4.7, GL Compatibility) where every asset is built from
 **8x8 pixel tiles** – including the players, who are paper-thin planes made of two stacked
@@ -24,10 +24,10 @@ godot --path . --editor                          # Godot editor
 Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`, runner label `parin-ci`):
 **Releases > playtest** has
 
-- `PaperArena-windows-x86_64.zip` and `PaperArena-linux-x86_64.tar.gz`: the game, one file, no Feel
+- `Pixelcide-windows-x86_64.zip` and `Pixelcide-linux-x86_64.tar.gz`: the game, one file, no Feel
   Studio. Unpack, run, *Join server* in the menu with `host:27500`. (Windows warns about an unknown
   publisher: More info > Run anyway.)
-- `paper-arena-server-linux-x86_64.tar.gz`: unpack on the server, `docker compose up -d`, open UDP port
+- `pixelcide-server-linux-x86_64.tar.gz`: unpack on the server, `docker compose up -d`, open UDP port
   27500. It rotates the maps atoll, bastion, tanker, launchpad and treehouse in 10 minute rounds (the player with the
   most frags wins the round) and fills up to 6 players with bots while humans play. `MAPS`,
   `ROUND_TIME` and `MIN_PLAYERS` in a `.env` file change that; `README.txt` inside has the rest.
@@ -37,7 +37,7 @@ Every push to `main` builds a release on Forgejo (`.forgejo/workflows/build.yml`
 
 ```
 git clone <this repository> ~/pixel_shooter
-cd ~/pixel_shooter && tools/install_server.sh        # -> ~/pixel_shooter_server, docker compose up -d
+cd ~/pixel_shooter && tools/install_server.sh        # -> ~/pixelcide_server, docker compose up -d
 cd ~/pixel_shooter && tools/install_server.sh        # update: pulls, rebuilds (keeps the settings in .env)
 ```
 
@@ -97,27 +97,31 @@ their models come from `tools/make_<map>.py` (shared code: `tools/mapgen.py`; ru
 `movement_lab` is a test map for movement.
 
 Open the editor from the main menu (**Level editor**) or with `godot --path . -- --edit levels/atoll.level`.
-It works like Tiled with layers – build a slice, go one layer up, build the next:
+It works like a sandbox game's creative mode: you fly through the real level and build with what you hold.
 
-- **Layer view** (middle): the current layer from above. The layers below shine through dimmed, so you
-  see what you build on. Ramps are shaded dark (low side) to light (high side).
-- **Tools**: brush B, rectangle R, fill F, pick I, select S (Ctrl+C / Ctrl+V copies all layers of the
-  selection), objects O. Left click uses the tool, right click erases. **Brush height** paints several
-  layers at once (walls). Q / E turn ramps.
-- **Layers**: PgUp / PgDn or Ctrl + wheel. Copy below, clear, insert, remove.
-- **3D view** (right): the real game meshes, following where the layer view looks. Right drag turns,
-  wheel zooms. "Cut away everything above" shows the level like a 3D print in progress.
-- **Objects**: spawns, pickups, jump pads, dummies, signs, waypoints and **Blockbench models** – save a
-  `.bbmodel` in `assets/models/` and it shows up in the list (and reloads when Blockbench saves it).
-  Cubes of a model are solid unless the model is set to ghost. Faces of different cubes that share a
-  plane and overlap (a square + the same square turned 45°, octagon rings of turned boxes) don't
-  flicker: every cube has a small depth priority (its index in the model, 8 levels), so the same face
-  always wins. Nothing to do in Blockbench. (`tools/bb_zfight.py` can still move faces apart in the file.)
-- **Building with Blockbench parts**: model houses, towers, bridges ... in Blockbench and assemble
-  them in the editor's objects tool (O): click selects (Shift+click adds), drag moves all selected
-  parts together (0.5 m steps, Alt 0.1 m), arrows nudge, Shift+PgUp/PgDn move them a layer up /
-  down, Q / E turn them 90° (Shift: 15°), Ctrl+D duplicates, Ctrl+C / Ctrl+V copy them to the mouse.
-- **Play** (F5) saves and starts the game on this level. **Bake nav** computes the bot routes.
+- **Fly**: WASD + mouse, Space up, Shift down, Ctrl faster.
+- **Build**: left click breaks what you look at, right click places what you hold, middle click picks what
+  you look at into your hand (objects keep their settings: a model's scale, a pad's launch ...). Holding
+  a button keeps going. 1-9 / wheel choose the hotbar slot.
+- **Inventory** (E): every block, slab, ramp, model and object, with a search box. Click puts the item
+  into the selected slot, 1-9 over an item puts it into that slot.
+- **Blocks** are 1 m (two layers), **slabs** 0.5 m (one layer), **ramps** rise away from you.
+  Building past the edge of the level makes it bigger.
+- **R** turns what you look at (ramps, models, spawns ...; Shift: models by 15°). **F** shows the
+  properties of an object: spawn team, pickup item, jump pad launch (or "Aim": look where it should send
+  you and press F), teleporter name and target, sign text, model scale and ghost (no collision).
+- Ctrl+Z / Ctrl+Y undo / redo, Ctrl+S save, **F5** saves and plays the level, **Esc** menu (open, save,
+  new, bake nav, level name and bots), F1 help.
+
+**New blocks and models need no code:**
+
+- **Block**: draw `assets/sprites/surface_<name>.png` (a multiple of 8 pixels, it tiles). It shows up in
+  the inventory as block, slab and ramp the next time you open it.
+- **Model**: save a `.bbmodel` from Blockbench in `assets/models/`. It shows up in the inventory (with a
+  rendered picture) and reloads in the level when Blockbench saves it. Cubes of a model are solid unless
+  the model is set to ghost. Faces of different cubes that share a plane and overlap don't flicker: every
+  cube has a small depth priority (its index in the model, 8 levels), so the same face always wins.
+  (`tools/bb_zfight.py` can still move faces apart in the file.)
 
 Movement and the grid fit together: 0.5 m steps you walk up, 1 m needs a jump, 1.5 m a duck jump,
 2 m a mantle. Ramps rise one layer per cell.
@@ -277,7 +281,7 @@ Screenshots: `godot --path . --script res://scripts/dev/menu_shot.gd -- --out DI
 | `scripts/game/paper_body.gd` | paper sprite, flap animation, pixel hit test |
 | `scripts/game/weapons.gd` | weapon ids, spread patterns, falloff |
 | `scripts/levels/` | level data (`level_data.gd`), tile meshes + collision (`tile_mesher.gd`), Blockbench models (`bb_model.gd`), building a level (`level_builder.gd`) |
-| `scripts/editor/` | the level editor: layer view, 3D preview, tools |
+| `scripts/editor/` | the level editor: flying, building, undo (`level_editor.gd`), inventory items found on disk (`editor_items.gd`), hotbar and panels (`editor_ui.gd`), model pictures (`editor_thumbs.gd`) |
 | `scripts/ai/` | nav graph (A*), nav baker, link maneuvers shared by baker and bots |
 | `scripts/net/` | network client, online session, remote player interpolation |
 | `scripts/ui/` | HUD, Feel Studio, pattern preview, main menu, pause menu |

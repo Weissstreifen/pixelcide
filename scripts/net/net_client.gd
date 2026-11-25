@@ -1,6 +1,6 @@
 class_name NetClient
 extends Node
-## UDP connection to a Paper Arena server (docs/net_protocol.md): connect handshake, the reliable
+## UDP connection to a Pixelcide server (docs/net_protocol.md): connect handshake, the reliable
 ## channel (every unacked message rides along in each DATA packet until acked), unreliable messages,
 ## ping. Game logic lives in NetGame; this only moves bytes.
 

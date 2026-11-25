@@ -1,4 +1,4 @@
-/// The Paper Arena match server: connections, reliable channel, match rules (docs/net_protocol.md).
+/// The Pixelcide match server: connections, reliable channel, match rules (docs/net_protocol.md).
 module server;
 
 import std.socket;

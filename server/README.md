@@ -1,6 +1,6 @@
 # paper_server
 
-Dedicated UDP server for Paper Arena. It implements protocol version 1 from `docs/net_protocol.md`. It is a
+Dedicated UDP server for Pixelcide. It implements protocol version 1 from `docs/net_protocol.md`. It is a
 headless D program: Phobos sockets only, no window, no Parin/raylib.
 
 ## Build

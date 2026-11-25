@@ -14,7 +14,7 @@ WANTED = ["templates/linux_release.x86_64", "templates/windows_release_x86_64.ex
 
 
 def get(url, start=None, end=None):
-    req = urllib.request.Request(url, headers={"User-Agent": "paper-arena-ci"})
+    req = urllib.request.Request(url, headers={"User-Agent": "pixelcide-ci"})
     if start is not None:
         req.add_header("Range", "bytes=%d-%d" % (start, end))
     with urllib.request.urlopen(req) as r:
@@ -22,7 +22,7 @@ def get(url, start=None, end=None):
 
 
 def remote_size(url):
-    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "paper-arena-ci"})
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "pixelcide-ci"})
     with urllib.request.urlopen(req) as r:
         return int(r.headers["Content-Length"]), r.geturl()
 

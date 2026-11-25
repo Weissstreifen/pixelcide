@@ -108,7 +108,7 @@ func _ready() -> void:
 	Engine.time_scale = Tuning.f("game.time_scale")
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if net == null:
-		hud.message("Paper Arena  -  F1 opens the Feel Studio" if studio_allowed() else "Paper Arena", 4.0)
+		hud.message("Pixelcide  -  F1 opens the Feel Studio" if studio_allowed() else "Pixelcide", 4.0)
 	var shots_dir := _arg_value("--net-shots")
 	if shots_dir != "":
 		_net_shots(shots_dir)
