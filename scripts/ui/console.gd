@@ -55,6 +55,7 @@ func _ready() -> void:
 	_input.placeholder_text = "say something - or /name, /help"
 	_input.max_length = 200
 	_input.flat = true
+	_input.keep_editing_on_text_submit = true   # Godot 4.4+ stops editing on Enter otherwise: you could not type the next line
 	_input.text_submitted.connect(_submit)
 	_input.gui_input.connect(_input_keys)
 	row.add_child(_input)
