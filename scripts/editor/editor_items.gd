@@ -2,17 +2,15 @@ class_name EditorItems
 extends RefCounted
 ## Everything the level editor's inventory offers, found on disk, so adding things needs no code:
 ##
-## - **Blocks**: every `assets/sprites/surface_<name>.png` is a surface. Each surface gives three items:
-##   block (1 m cube = 2 layers), slab (0.5 m = 1 layer) and ramp (turns to face away from you).
+## - **Blocks**: every `assets/sprites/surface_<name>.png` is a surface. Each surface gives two items:
+##   block (1 m cube, or 0.5 m in the editor's half block mode) and ramp (turns to face away from you).
 ##   Draw a new surface PNG (size a multiple of 8) and it is in the inventory the next time you open it.
 ## - **Models**: every `assets/models/*.bbmodel` (Blockbench). Save one there and it shows up the same way.
 ## - **Objects**: spawns, pickups, jump pads, teleporters, dummies, signs, bot waypoints (OBJECTS below).
 ##
-## An item is a Dictionary: {"id", "kind" (block / slab / ramp / model / object), "name", plus "surface",
-## "file" or "object"}. Ids: "block:brick", "slab:brick", "ramp:brick", "model:oak.bbmodel", "spawn",
+## An item is a Dictionary: {"id", "kind" (block / ramp / model / object), "name", plus "surface",
+## "file" or "object"}. Ids: "block:brick", "ramp:brick", "model:oak.bbmodel", "spawn",
 ## "spawn:1", "pickup:health", "pad", ...
-
-const BLOCK_LAYERS := {"block": 2, "slab": 1, "ramp": 1}   # how many layers (0.5 m) an item fills
 
 ## [id, name, icon sprite, team color index or -1]
 const OBJECTS := [
@@ -35,10 +33,10 @@ static var _icons := {}       # key -> Texture2D
 static var _icon_rev := -1    # Tiles.revision the block icons were made for
 
 
-## The whole catalog, in inventory order (sections: blocks, slabs, ramps, models, objects).
+## The whole catalog, in inventory order (sections: blocks, ramps, models, objects).
 static func all() -> Array:
 	var out := []
-	for kind in ["block", "slab", "ramp"]:
+	for kind in ["block", "ramp"]:
 		for s in Tiles.surface_names():
 			if s == "pad":   # the jump pad's plate, not a building block
 				continue
@@ -53,8 +51,11 @@ static func all() -> Array:
 static func by_id(id: String) -> Dictionary:
 	var kind := id.get_slice(":", 0)
 	var rest := id.substr(kind.length() + 1)
+	if kind == "slab":   # slabs were items once; now half block mode
+		kind = "block"
+		id = "block:" + rest
 	match kind:
-		"block", "slab", "ramp":
+		"block", "ramp":
 			return {"id": id, "kind": kind, "surface": rest, "name": "%s %s" % [rest.capitalize(), kind]}
 		"model":
 			return {"id": id, "kind": "model", "file": rest, "name": rest.get_basename().capitalize()}
@@ -67,7 +68,6 @@ static func by_id(id: String) -> Dictionary:
 static func section_of(item: Dictionary) -> String:
 	match item.kind:
 		"block": return "Blocks"
-		"slab": return "Slabs"
 		"ramp": return "Ramps"
 		"model": return "Models"
 	return "Objects"
@@ -105,7 +105,7 @@ static func icon(item: Dictionary) -> Texture2D:
 		return _icons[item.id]
 	var tex: Texture2D = null
 	match item.kind:
-		"block", "slab", "ramp":
+		"block", "ramp":
 			tex = _block_icon(item.surface, item.kind)
 		"model":
 			return EditorThumbs.get_thumb(item.file)   # cached there (and redrawn when the file changes)
@@ -125,13 +125,11 @@ static func _block_icon(surface: String, kind: String) -> Texture2D:
 	for y in 16:
 		for x in 16:
 			var keep := true
-			if kind == "slab":
-				keep = y >= 8
-			elif kind == "ramp":
+			if kind == "ramp":
 				keep = x + y >= 15   # the lower right triangle: rises to the right
 			if keep:
 				var c := src.get_pixel(x * w / 16, y * h / 16)
-				if kind == "ramp" and x + y == 15 or kind == "slab" and y == 8:
+				if kind == "ramp" and x + y == 15:
 					c = c.lightened(0.25)   # a light edge on the top face
 				img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)

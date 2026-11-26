@@ -1,7 +1,7 @@
 class_name EditorUI
 extends CanvasLayer
 ## The level editor's screen: crosshair, hotbar, what you look at, and the panels that free the mouse:
-## inventory (E), properties of an object (F), menu (Esc), help (F1).
+## inventory (Q), eraser (E), properties of an object (F), menu (Esc), help (F1).
 
 const SLOT := 56
 const GAP := 4
@@ -97,6 +97,16 @@ func _panel(min_size: Vector2) -> PanelContainer:
 	return p
 
 
+## Keeps a panel in the middle of the window, whatever its size (anchoring it to the center point let it
+## grow off screen).
+func _center(p: PanelContainer) -> void:
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(c)
+	p.reparent(c)
+
+
 func _btn(parent: Control, text: String, cb: Callable, tip := "") -> Button:
 	var b := Button.new()
 	b.text = text
@@ -151,13 +161,19 @@ func _describe(t: Dictionary) -> String:
 		var r := editor.region(t)
 		var n: int = 0 if r.is_empty() else (r[1].x - r[0].x + 1) * (r[1].y - r[0].y + 1) * (r[1].z - r[0].z + 1)
 		var verb := "fill" if editor.corner.action == "place" else "empty"
-		return "%s: aim at the other corner and click again to %s it (%d cells)   Esc cancels" % [
-			editor.mode.capitalize(), verb, n]
+		if editor.mode == "ramp":
+			return "Ramp: click where it should arrive (a wall top: it ends there) or how far it should run (%d cells)  right click cancels" % n
+		if editor.mode == "box" and not editor.corner.has("base"):
+			return "Box: click the other corner of the ground area (%d cells)  right click cancels" % n
+		if editor.mode == "box":
+			return "Box: look up or down for the height, click to %s it (%d cells)  right click cancels" % [verb, n]
+		return "Rectangle: click the other corner to %s it (%d cells)  right click cancels" % [verb, n]
+	t = editor.live(t)
 	if t.is_empty() or editor.data == null:
 		return ""
 	if t.type == "cell":
 		var it := EditorItems.for_cell(editor.data, t.cell)
-		return "%s   (cell %d %d %d)" % [it.get("name", "?"), t.cell.x, t.cell.y, t.cell.z]
+		return "%s  (cell %d %d %d)" % [it.get("name", "?"), t.cell.x, t.cell.y, t.cell.z]
 	var o: Dictionary = editor.data.objects[t.index]
 	var it := EditorItems.for_object(o)
 	var extra := ""
@@ -165,7 +181,7 @@ func _describe(t: Dictionary) -> String:
 		"teleporter": extra = "  %s -> %s" % [o.name, o.target if o.target != "" else "(nowhere)"]
 		"sign": extra = '  "%s"' % o.text
 		"model": extra = ("  x%s" % LevelData._n(o.scale) if o.scale != 1.0 else "") + ("  ghost" if o.ghost else "")
-	return "%s%s   (F: properties, R: turn)" % [it.get("name", o.kind.capitalize()), extra]
+	return "%s%s  (F: properties, R: turn)" % [it.get("name", o.kind.capitalize()), extra]
 
 
 func refresh_title() -> void:
@@ -193,7 +209,7 @@ func _draw_hud() -> void:
 		for r in [Rect2(c.x - 9, c.y - 1, 18, 2), Rect2(c.x - 1, c.y - 9, 2, 18)]:
 			_hud.draw_rect(r.grow(1), Color(0, 0, 0, 0.6))
 		for r in [Rect2(c.x - 9, c.y - 1, 18, 2), Rect2(c.x - 1, c.y - 9, 2, 18)]:
-			_hud.draw_rect(r, Color.WHITE)
+			_hud.draw_rect(r, Color("ff004d") if editor.erasing else Color.WHITE)
 	var w := 9 * SLOT + 8 * GAP
 	var x0 := floorf((s.x - w) * 0.5)
 	var y0 := s.y - SLOT - 14
@@ -215,12 +231,24 @@ func _draw_hud() -> void:
 		_hud.draw_string(font, r.position + Vector2(4, 14), str(k + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.7))
 		var sel := k == editor.slot
 		_hud.draw_rect(r, YELLOW if sel else Color(1, 1, 1, 0.25), false, 3.0 if sel else 1.0)
-	# the build mode, right of the hotbar
+	# the build mode right of the hotbar, "Eraser Mode" above it while the eraser is on
 	var mx := x0 + w + 14
+	var above := y0 - 14
+	if editor.half:
+		_text(font, Vector2(mx, above), "Half Blocks  H", 16, Color("29adff"))
+		above -= 20
+	if editor.erasing:
+		_text(font, Vector2(mx, above), "Eraser Mode  E", 16, Color("ff004d"))
 	for m in LevelEditor.MODES:
 		var on: bool = m == editor.mode
-		_hud.draw_string(font, Vector2(mx, y0 + 15 + LevelEditor.MODES.find(m) * 18), m.capitalize() + ("  Tab" if on else ""),
-			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, YELLOW if on else Color(1, 1, 1, 0.45))
+		_text(font, Vector2(mx, y0 + 6 + LevelEditor.MODES.find(m) * 16), m.capitalize() + ("  Tab" if on else ""),
+			14, YELLOW if on else Color(1, 1, 1, 0.6))
+
+
+## HUD text with a dark outline (readable on grass and sky).
+func _text(font: Font, pos: Vector2, text: String, font_size: int, color: Color) -> void:
+	_hud.draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6, Color(0, 0, 0, 0.85))
+	_hud.draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
 
 
 # =========================================================================== panels
@@ -262,7 +290,7 @@ func key(k: InputEventKey) -> bool:
 	match k.keycode:
 		KEY_ESCAPE:
 			_close_all()
-		KEY_E:
+		KEY_Q:
 			if _inventory.visible:
 				_close_all()
 		KEY_F:
@@ -400,9 +428,7 @@ func _filter_inventory() -> void:
 
 func _build_menu() -> void:
 	_menu = _panel(Vector2(380, 0))
-	_menu.set_anchors_preset(Control.PRESET_CENTER)
-	_menu.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_menu.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_center(_menu)
 	_menu_box = VBoxContainer.new()
 	_menu_box.add_theme_constant_override("separation", 6)
 	_menu.add_child(_menu_box)
@@ -413,7 +439,7 @@ func _fill_menu() -> void:
 		c.free()
 	_heading(_menu_box, "Level editor")
 	_btn(_menu_box, "Back to building", _close_all)
-	_btn(_menu_box, "Save   (Ctrl+S)", func() -> void:
+	_btn(_menu_box, "Save (Ctrl+S)", func() -> void:
 		editor.save()
 		_fill_menu())
 	_btn(_menu_box, "Save as...", ask_save_as)
@@ -425,7 +451,7 @@ func _fill_menu() -> void:
 		if _careful():
 			editor.new_level()
 			_close_all())
-	_btn(_menu_box, "Play this level   (F5)", func() -> void:
+	_btn(_menu_box, "Play this level (F5)", func() -> void:
 		editor.play()
 		_fill_menu())
 	_btn(_menu_box, "Bake nav (bot routes, about a minute)", func() -> void:
@@ -466,7 +492,15 @@ func _fill_menu() -> void:
 		d.objects_of("spawn").size(), d.objects_of("pickup").size(), d.objects_of("model").size()]
 	info.add_theme_color_override("font_color", DIM)
 	_menu_box.add_child(info)
-	_btn(_menu_box, "Help   (F1)", func() -> void: _open(_help))
+	_heading(_menu_box, "Flying")
+	var fly := CheckBox.new()
+	fly.text = "Fly where you look (W / S go up and down with the view)"
+	fly.tooltip_text = "Off: W / S stay level, Space / C go up and down"
+	fly.button_pressed = editor.fly_look
+	fly.focus_mode = Control.FOCUS_NONE
+	fly.toggled.connect(func(on: bool) -> void: editor.set_fly_look(on))
+	_menu_box.add_child(fly)
+	_btn(_menu_box, "Help (F1)", func() -> void: _open(_help))
 	_btn(_menu_box, "Main menu", func() -> void:
 		if _careful():
 			editor.back_to_menu())
@@ -516,16 +550,15 @@ func _row(label: String) -> HBoxContainer:
 	return h
 
 
-func _num(parent: Control, value: float, step: float, cb: Callable, lo := -10000.0, hi := 10000.0) -> SpinBox:
-	var s := SpinBox.new()
-	s.min_value = lo
-	s.max_value = hi
-	s.step = step
-	s.value = value
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	s.value_changed.connect(cb)
-	parent.add_child(s)
-	return s
+## A number field: drag left / right to change it, or click and type (EditorNumber). One drag is one
+## undo step.
+func _num(parent: Control, value: float, step: float, cb: Callable, lo := -10000.0, hi := 10000.0) -> EditorNumber:
+	var n := EditorNumber.new().setup(value, step, lo, hi)
+	n.changed.connect(cb)
+	n.drag_started.connect(func() -> void: editor.merge_undo = Time.get_ticks_usec())
+	n.drag_ended.connect(func() -> void: editor.merge_undo = 0)
+	parent.add_child(n)
+	return n
 
 
 func _fill_props() -> void:
@@ -649,22 +682,23 @@ func _aim_pad() -> void:
 
 func _build_help() -> void:
 	_help = _panel(Vector2(560, 0))
-	_help.set_anchors_preset(Control.PRESET_CENTER)
-	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_help.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_center(_help)
 	var v := VBoxContainer.new()
 	_help.add_child(v)
 	_heading(v, "Level editor")
 	var rows := [
 		["WASD, mouse", "fly and look"],
-		["Space / Shift", "up / down"],
-		["Ctrl", "fly faster"],
-		["Left click", "break (hold: keep breaking)"],
-		["Right click", "place what you hold (hold: keep placing)"],
+		["Space / C", "up / down"],
+		["Shift", "fly faster"],
+		["Left click", "place what you hold, or break with the eraser (hold: keep going)"],
+		["E", "eraser on / off"],
+		["H", "half blocks on / off (0.5 m instead of 1 m)"],
+		["Right click", "forget a started rectangle / box"],
 		["Middle click", "pick what you look at (objects with their settings)"],
 		["1-9, wheel", "hotbar"],
-		["Tab", "mode: single / rectangle / box (two corners; right fills, left empties)"],
-		["E", "inventory: all blocks, models, objects"],
+		["Tab", "mode: single / rectangle (2 corners) / box (2 corners, then the height) / ramp"],
+		["Ramp mode", "click the bottom start, then where it should arrive (a wall top) or how far it runs"],
+		["Q", "inventory: all blocks, models, objects"],
 		["R", "turn a ramp or object (Shift: models by 15°)"],
 		["F", "properties of an object (pad launch, teleporter, scale ...)"],
 		["Ctrl+Z / Ctrl+Y", "undo / redo"],
@@ -684,7 +718,7 @@ func _build_help() -> void:
 		b.text = r[1]
 		g.add_child(b)
 	var more := Label.new()
-	more.text = "Blocks are 1 m, slabs 0.5 m (one layer). Ramps rise away from you. Building past the edge makes the level bigger.\nNew block: draw assets/sprites/surface_<name>.png (a multiple of 8 pixels). New model: save a .bbmodel in assets/models/. Both show up in the inventory, and changes show up live."
+	more.text = "Blocks are 1 m and sit on whole metres; with half blocks (H) you place and break 0.5 m layers. Ramps rise away from you. Building past the edge makes the level bigger.\nNew block: draw assets/sprites/surface_<name>.png (a multiple of 8 pixels). New model: save a .bbmodel in assets/models/. Both show up in the inventory, and changes show up live."
 	more.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	more.custom_minimum_size = Vector2(540, 0)
 	more.add_theme_color_override("font_color", DIM)

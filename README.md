@@ -6,7 +6,7 @@ tiles. Paper has no side view: look away from someone and you turn edge-on and b
 (almost) impossible to see or hit.
 
 Maps are parkour arenas: **easy to traverse, hard to traverse quickly**. Every spot is
-reachable with ramps, pads and the forgiving mantle. Strafe-jumping, duck-jumps, slides,
+reachable with ramps, pads and jumps. Strafe-jumping, duck-jumps, slides,
 grenade and rocket jumps get you there faster.
 
 ## Run
@@ -99,13 +99,22 @@ their models come from `tools/make_<map>.py` (shared code: `tools/mapgen.py`; ru
 Open the editor from the main menu (**Level editor**) or with `godot --path . -- --edit levels/atoll.level`.
 It works like a sandbox game's creative mode: you fly through the real level and build with what you hold.
 
-- **Fly**: WASD + mouse, Space up, Shift down, Ctrl faster.
-- **Build**: left click breaks what you look at, right click places what you hold, middle click picks what
-  you look at into your hand (objects keep their settings: a model's scale, a pad's launch ...). Holding
-  a button keeps going. 1-9 / wheel choose the hotbar slot.
-- **Inventory** (E): every block, slab, ramp, model and object, with a search box. Click puts the item
+- **Fly**: WASD + mouse, Space up, C down, Shift faster. The Esc menu switches between flying level (default) and
+  flying where you look.
+- **Build**: left click places what you hold. **E** toggles the eraser: then left click breaks what you
+  look at (red). Holding the button keeps going. Middle click picks what you look at into your hand
+  (objects keep their settings: a model's scale, a pad's launch ...). 1-9 / wheel choose the hotbar slot.
+- **Inventory** (Q): every block, ramp, model and object, with a search box. Click puts the item
   into the selected slot, 1-9 over an item puts it into that slot.
-- **Blocks** are 1 m (two layers), **slabs** 0.5 m (one layer), **ramps** rise away from you.
+- **Big areas** (Tab switches the mode): *rectangle* - click two corners, it stays flat on the face you
+  clicked first (floor or wall); *box* - click two corners of the ground area, then look up or down for
+  the height and click a third time. It fills with what you hold, or with the eraser empties (and removes
+  the objects inside). Right click or Esc forgets the corners. One undo step each.
+  *Ramp*: click where the ramp starts (at the bottom), then where it should arrive: on top of a wall it
+  ends right at the edge, so you walk onto it; at the same height it runs that far. It rises 0.5 m per
+  metre, is as wide as the two clicks span and gets solid blocks underneath. Built from the held block.
+- **Blocks** are 1 m and sit on whole metres (breaking takes the whole block). **H** toggles half
+  blocks: 0.5 m layers, placed and broken one at a time. **Ramps** rise away from you.
   Building past the edge of the level makes it bigger.
 - **R** turns what you look at (ramps, models, spawns ...; Shift: models by 15°). **F** shows the
   properties of an object: spawn team, pickup item, jump pad launch (or "Aim": look where it should send
@@ -116,7 +125,7 @@ It works like a sandbox game's creative mode: you fly through the real level and
 **New blocks and models need no code:**
 
 - **Block**: draw `assets/sprites/surface_<name>.png` (a multiple of 8 pixels, it tiles). It shows up in
-  the inventory as block, slab and ramp the next time you open it.
+  the inventory as block and ramp the next time you open it.
 - **Model**: save a `.bbmodel` from Blockbench in `assets/models/`. It shows up in the inventory (with a
   rendered picture) and reloads in the level when Blockbench saves it. Cubes of a model are solid unless
   the model is set to ghost. Faces of different cubes that share a plane and overlap don't flicker: every
@@ -124,7 +133,7 @@ It works like a sandbox game's creative mode: you fly through the real level and
   (`tools/bb_zfight.py` can still move faces apart in the file.)
 
 Movement and the grid fit together: 0.5 m steps you walk up, 1 m needs a jump, 1.5 m a duck jump,
-2 m a mantle. Ramps rise one layer per cell.
+higher needs a grenade or rocket jump (there is no climbing up edges). Ramps rise one layer per cell.
 
 Bots follow a navigation graph `levels/<name>.nav`. Bake it after changing a level:
 
@@ -171,7 +180,7 @@ and the real movement code (walk, jump, duck jump, jump pads), keeping only what
 ## Feel Studio (F1)
 
 Every gameplay number lives in `scripts/tuning.gd` and shows up in the studio with a slider,
-description and reset button: movement, air control, jump, duck, slide, mantle,
+description and reset button: movement, air control, jump, duck, slide,
 camera, character sprite (pixel size, number of flapping rows, flap angle, run swing),
 every weapon stat (damage, rate, spread, bloom, recoil, recovery, pellets, pattern,
 falloff, headshots…), grenades (fuse, cook, bounce, knockback, self damage), bots, time scale.

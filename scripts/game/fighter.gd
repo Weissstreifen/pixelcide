@@ -54,7 +54,6 @@ var _wall_time := 10.0
 var _air_speed_cap := 1000.0   # air strafe speeds you up to this (the speed you left the ground with, unless you jumped)
 var _slide_t := 0.0
 var _slide_cd := 0.0
-var _mantle_cd := 0.0
 var _crouch_prev := false
 var _fall_speed := 0.0
 var sliding := false
@@ -480,7 +479,6 @@ func _update_movement(delta: float) -> void:
 	_on_floor_prev = on_floor
 	_wall_time += delta
 	_slide_cd -= delta
-	_mantle_cd -= delta
 
 	if on_floor:
 		_coyote = Tuning.f("jump.coyote_time")
@@ -608,7 +606,6 @@ func _update_movement(delta: float) -> void:
 		_wall_normal.y = 0.0
 		_wall_normal = _wall_normal.normalized()
 		_wall_time = 0.0
-		_try_mantle(wish_dir)
 
 
 ## Walks up a step of up to `move.step_height` (one 0.5 m layer by default) instead of stopping at it.
@@ -701,26 +698,6 @@ func _air_control(hv: Vector3, dir: Vector3, delta: float) -> Vector3:
 		n = (n * speed + dir * k).normalized()
 		return n * speed
 	return hv
-
-
-func _try_mantle(wish_dir: Vector3) -> void:
-	if not Tuning.b("parkour.mantle_enabled") or _mantle_cd > 0.0:
-		return
-	if wish_dir.dot(-_wall_normal) < 0.5 or velocity.y > 3.0:
-		return
-	var h := Tuning.f("parkour.mantle_height")
-	var xf := global_transform
-	if test_move(xf, Vector3.UP * h):
-		return   # ceiling
-	var up_xf := xf.translated(Vector3.UP * h)
-	if test_move(up_xf, -_wall_normal * 0.35):
-		return   # still a wall up there - not a ledge
-	velocity.y = maxf(velocity.y, Tuning.f("parkour.mantle_speed"))
-	var fwd := Tuning.f("parkour.mantle_forward")
-	velocity.x = -_wall_normal.x * fwd
-	velocity.z = -_wall_normal.z * fwd
-	_mantle_cd = 0.35
-	Sfx.play_at("mantle", global_position, 0.05)
 
 
 # =========================================================================== weapons

@@ -99,7 +99,7 @@ for x in (-3, 3):
 teleporter(0, 0, 6.5, "plaza", "tower_top", 180)   # arriving here you face south
 
 # =============================================================================== NW: parkour course
-# steps: 0.5 .. 3 m (0.5 walks, 1 jumps, 1.5 duck-jumps, 2 / 2.5 mantles, 3 = grenade / rocket jump)
+# steps: 0.5 .. 3 m (0.5 walks, 1 jumps, 1.5 duck-jumps, 2 / 2.5 / 3 = grenade / rocket jump (no edge climbing))
 for i, h in enumerate([0.5, 1.0, 1.5, 2.0, 2.5, 3.0]):
     x0 = -45 + i * 5
     box(x0, x0 + 3, -45, -41, 0, h, "wood")

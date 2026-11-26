@@ -3,13 +3,17 @@ extends Node3D
 ## Pixelcide level editor, like a sandbox game's creative mode: you fly through the real level (the
 ## game's meshes, sky and models) and build with what you hold.
 ##
-## Fly: WASD, Space up, Shift down, Ctrl faster, mouse to look. Left click breaks what you look at,
-## right click places the item in your hand, middle click picks what you look at into your hand.
-## Holding a button repeats. Tab switches the mode: single, rectangle (a flat area, on a floor or a wall),
-## box (a volume): click one corner, then the other; right click fills it, left click empties it
-## (box and rectangle erasing also remove the objects inside). 1-9 / wheel choose the hotbar slot, E opens the inventory (all blocks, models
-## and objects; click one or press 1-9 over it). R turns what you look at (ramps, models, spawns ...; Shift:
-## models by 15 degrees), F shows its properties (jump pad launch, teleporter target, model scale ...).
+## Fly: WASD, Space up, C down, Shift faster, mouse to look. Left click uses what you hold (places
+## it), or breaks what you look at when the eraser is on (E toggles it). Holding the button keeps going.
+## Blocks are 1 m (they sit on whole metres, breaking takes the whole block); H switches to half blocks
+## (0.5 m layers, placed and broken one at a time).
+## Middle click picks what you look at into your hand, right click forgets a started rectangle / box.
+## Tab switches the mode: single, rectangle (a flat area, on a floor or a wall), box (a volume): click one
+## corner, then the other (a box: then look up or down for the height and click a third time); it fills,
+## or with the eraser empties (and removes the objects inside). 1-9 / wheel choose the hotbar slot, Q opens
+## the inventory (all blocks, models and objects; click one or press 1-9 over it). R turns what you look at
+## (ramps, models, spawns ...; Shift: models by 15 degrees), F shows its properties (jump pad launch,
+## teleporter target, model scale ...).
 ## Ctrl+Z / Ctrl+Y undo / redo, Ctrl+S save, F5 play, Esc menu (open, save, new, bake nav, level name).
 ##
 ## What the inventory offers comes from the files (see EditorItems): a new surface_<name>.png is a new
@@ -18,12 +22,12 @@ extends Node3D
 const UNDO_MAX := 200
 const REACH := 120.0
 const SPEED := 12.0
-const FAST := 3.5            # Ctrl: speed times this
+const FAST := 3.5            # Shift: speed times this
 const REPEAT := 0.18         # holding a mouse button: one more action every this many seconds
 const LAYER_PICK := 1 << 10  # editor only: boxes around the objects, so you can look at them
 const MAX_SIZE := 512        # cells per axis at most (growing the level)
 const GROW_STEP := 16
-const MODES := ["single", "rectangle", "box"]
+const MODES := ["single", "rectangle", "box", "ramp"]
 const MAX_FILL := 2000000    # cells per rectangle / box at most
 
 var data: LevelData
@@ -39,6 +43,9 @@ var target := {}             # what the crosshair is on: {"type": "cell" / "obje
 var yaw := 0.0
 var pitch := 0.0
 var mode := "single"
+var erasing := false         # the eraser (E): left click breaks / empties instead of placing
+var fly_look := false        # true: W / S fly where you look (up and down too); false: level (menu toggle)
+var half := false            # half blocks (H): place and erase single 0.5 m layers instead of 1 m blocks
 var corner := {}             # rectangle / box: the first corner, {"action": "place" / "erase", "cell", "normal"}
 
 var _vel := Vector3.ZERO
@@ -46,6 +53,8 @@ var _picks: Node3D
 var _outline: MeshInstance3D
 var _ghost: MeshInstance3D
 var _ghost_mat: StandardMaterial3D
+var _model_ghost: Node3D      # a see-through copy of the held model where it would go
+var _model_ghost_key := ""
 var _undo: Array = []
 var _redo: Array = []
 var _pending_cells := {}
@@ -71,6 +80,7 @@ func _ready() -> void:
 	camera.fov = 80.0
 	camera.far = 1500.0
 	camera.near = 0.05
+	camera.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it moves every frame, not per tick
 	add_child(camera)
 	camera.make_current()
 	_outline = _line_box_instance(Color(0.05, 0.05, 0.08))
@@ -98,6 +108,9 @@ func _ready() -> void:
 		start = _cfg().get_value("editor", "last", "res://levels/atoll.level")
 	if not start.begins_with("res://") and not start.is_absolute_path():
 		start = "res://" + start
+	start = _local(start)
+	if not FileAccess.file_exists(start) and FileAccess.file_exists("res://levels/" + start.get_file()):
+		start = "res://levels/" + start.get_file()   # an old absolute path (the project folder moved)
 	if not open_level(start):
 		new_level()
 	var dev := args.find("--dev-script")
@@ -121,7 +134,14 @@ func new_level() -> void:
 	_place_camera()
 
 
+## Paths inside the project as res:// (so they survive moving the project folder).
+static func _local(p: String) -> String:
+	var l := ProjectSettings.localize_path(p)
+	return l if l.begins_with("res://") else p
+
+
 func open_level(p: String) -> bool:
+	p = _local(p)
 	var d := LevelData.load_file(p)
 	if d == null:
 		return false
@@ -179,6 +199,7 @@ func save() -> void:
 func save_as(p: String) -> void:
 	if not p.ends_with(".level"):
 		p += ".level"
+	p = _local(p)
 	if data.save_file(p):
 		path = p
 		dirty = false
@@ -216,7 +237,17 @@ func _save_view() -> void:
 	cfg.save("user://editor.cfg")
 
 
+func set_fly_look(on: bool) -> void:
+	fly_look = on
+	if _testing():
+		return
+	var cfg := _cfg()
+	cfg.set_value("editor", "fly_look", on)
+	cfg.save("user://editor.cfg")
+
+
 func _load_hotbar() -> void:
+	fly_look = bool(_cfg().get_value("editor", "fly_look", false))
 	hotbar = []
 	var saved: Variant = _cfg().get_value("editor", "hotbar", [])
 	for k in 9:
@@ -227,7 +258,7 @@ func _load_hotbar() -> void:
 				it["template"] = saved[k][1]
 		hotbar.append(it)
 	if hotbar.all(func(it: Dictionary) -> bool: return it.is_empty()):
-		var ids := ["block:brick", "block:stone", "block:wood", "block:grass", "slab:stone", "ramp:stone",
+		var ids := ["block:brick", "block:stone", "block:wood", "block:grass", "ramp:wood", "ramp:stone",
 			"block:bark", "block:leaves", "spawn"]
 		for k in 9:
 			hotbar[k] = EditorItems.by_id(ids[k])
@@ -278,13 +309,13 @@ func _physics_process(_delta: float) -> void:
 func _fly(delta: float) -> void:
 	var wish := Vector3.ZERO
 	if flying():
-		var basis := Basis(Vector3.UP, yaw)
+		var basis := camera.global_transform.basis if fly_look else Basis(Vector3.UP, yaw)
 		wish += basis * Vector3(Input.get_axis("move_left", "move_right"), 0, Input.get_axis("move_forward", "move_back"))
 		if Input.is_key_pressed(KEY_SPACE):
 			wish.y += 1.0
-		if Input.is_key_pressed(KEY_SHIFT):
+		if Input.is_key_pressed(KEY_C):
 			wish.y -= 1.0
-	var speed := SPEED * (FAST if Input.is_key_pressed(KEY_CTRL) and flying() else 1.0)
+	var speed := SPEED * (FAST if Input.is_key_pressed(KEY_SHIFT) and flying() else 1.0)
 	var goal := wish.normalized() * speed if wish.length() > 0.01 else Vector3.ZERO
 	_vel = _vel.lerp(goal, 1.0 - exp(-delta * 12.0))
 	camera.position += _vel * delta
@@ -308,7 +339,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		if event.pressed and b in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			select_slot(slot + (1 if b == MOUSE_BUTTON_WHEEL_DOWN else -1))
-		elif b in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+		elif b == MOUSE_BUTTON_RIGHT:
+			if event.pressed and not corner.is_empty():
+				corner = {}
+				ui.toast("Corners forgotten")
+		elif b in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_MIDDLE]:
 			if event.pressed:
 				_act(b)
 				if mode == "single" or b == MOUSE_BUTTON_MIDDLE:
@@ -332,13 +367,28 @@ func _repeat(delta: float) -> void:
 
 
 func _act(button: int) -> void:
-	if mode != "single" and button != MOUSE_BUTTON_MIDDLE:
-		region_click("erase" if button == MOUSE_BUTTON_LEFT else "place", target)
-		return
-	match button:
-		MOUSE_BUTTON_LEFT: break_target(target)
-		MOUSE_BUTTON_RIGHT: place(hotbar[slot], target)
-		MOUSE_BUTTON_MIDDLE: pick(target)
+	if button == MOUSE_BUTTON_MIDDLE:
+		pick(target)
+	elif mode != "single":
+		region_click("erase" if erasing else "place", target)
+	elif erasing:
+		break_target(target)
+	else:
+		place(hotbar[slot], target)
+
+
+## H: half blocks on / off.
+func toggle_half() -> void:
+	half = not half
+	corner = {}
+	ui.toast("Half blocks: 0.5 m layers" if half else "Whole blocks: 1 m")
+
+
+## E: the eraser on / off.
+func toggle_eraser() -> void:
+	erasing = not erasing
+	corner = {}
+	ui.toast("Eraser on: left click breaks" if erasing else "Eraser off: left click places")
 
 
 func _key(k: InputEventKey) -> void:
@@ -357,10 +407,12 @@ func _key(k: InputEventKey) -> void:
 			_: return
 	else:
 		match k.keycode:
-			KEY_E: ui.toggle_inventory()
+			KEY_Q: ui.toggle_inventory()
+			KEY_E: toggle_eraser()
+			KEY_H: toggle_half()
 			KEY_TAB: cycle_mode()
 			KEY_R: rotate_target(target, (-15.0 if k.shift_pressed else -90.0))
-			KEY_F: ui.show_props(target.get("index", -1) if target.get("type", "") == "object" else -1)
+			KEY_F: ui.show_props(live(target).get("index", -1) if target.get("type", "") == "object" else -1)
 			KEY_F1: ui.toggle_help()
 			KEY_F5: play()
 			KEY_ESCAPE: ui.toggle_menu()
@@ -421,6 +473,13 @@ func ray_target(from := Vector3.INF, dir := Vector3.INF) -> Dictionary:
 	return {}
 
 
+## `t`, or {} if it points at an object that is gone (deleted, undone: the next physics frame aims again).
+func live(t: Dictionary) -> Dictionary:
+	if t.get("type", "") == "object" and (data == null or t.index < 0 or t.index >= data.objects.size()):
+		return {}
+	return t
+
+
 ## The main axis of a normal (a ramp's slope counts as its top).
 static func _axis(n: Vector3) -> Vector3i:
 	var a := n.abs()
@@ -434,12 +493,17 @@ static func _axis(n: Vector3) -> Vector3i:
 func _show_target() -> void:
 	_outline.visible = false
 	_ghost.visible = false
-	if target.is_empty() or not flying() and ui.panel_open():
+	target = live(target)
+	(_outline.material_override as StandardMaterial3D).albedo_color = Color("ff004d") if erasing else Color(0.05, 0.05, 0.08)
+	_show_model_ghost()
+	if not flying() and ui.panel_open():
 		return
-	if target.type == "cell":
+	if target.is_empty() and not corner.has("base"):   # the box height step needs no aim
+		return
+	if not target.is_empty() and target.type == "cell":
 		var lo := data.cell_min(target.cell.x, target.cell.y, target.cell.z)
 		_set_line_box(_outline, AABB(lo, Vector3(data.cell_w, data.cell_h, data.cell_w)).grow(0.01))
-	else:
+	elif not target.is_empty():
 		_set_line_box(_outline, _object_aabb(target.index).grow(0.02))
 	if not corner.is_empty():
 		var r := region(target)
@@ -454,8 +518,19 @@ func _show_target() -> void:
 			_ghost.visible = true
 		return
 	_ghost_mat.albedo_color = Color(1, 1, 1, 0.22)
+	if erasing:   # red over the cell a click would break (objects: a red outline, see above)
+		if not target.is_empty() and target.type == "cell":
+			var bc := block_cells(target.cell)
+			var box := AABB(data.cell_min(bc[0].x, bc[0].y, bc[0].z), Vector3(data.cell_w, data.cell_h * bc.size(), data.cell_w))
+			var bm := BoxMesh.new()
+			bm.size = box.size + Vector3.ONE * 0.04
+			_ghost.mesh = bm
+			_ghost.position = box.get_center()
+			_ghost_mat.albedo_color = Color(1, 0.2, 0.25, 0.3)
+			_ghost.visible = true
+		return
 	var item: Dictionary = hotbar[slot]
-	if mode == "single" and not item.is_empty() and item.kind in ["block", "slab", "ramp"]:
+	if mode == "single" and not item.is_empty() and item.kind in ["block", "ramp"]:
 		var cells := _cells_for(item, target)
 		if not cells.is_empty():
 			var lo := data.cell_min(cells[0].x, cells[0].y, cells[0].z)
@@ -464,6 +539,62 @@ func _show_target() -> void:
 			_ghost.mesh = bm
 			_ghost.position = lo + bm.size * 0.5 - Vector3.ONE * 0.01
 			_ghost.visible = true
+
+
+const GHOST_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_never;
+uniform sampler2D albedo_tex : source_color, filter_nearest;
+void fragment() {
+	vec4 c = texture(albedo_tex, UV);
+	if (c.a < 0.5) discard;
+	ALBEDO = mix(c.rgb, vec3(1.0), 0.25);
+	ALPHA = 0.5;
+}
+"""
+static var _ghost_shader: Shader
+
+
+## Holding a model: a see-through copy of it where a click would put it, turned the way it would be.
+func _show_model_ghost() -> void:
+	var item: Dictionary = hotbar[slot]
+	var show: bool = not erasing and mode == "single" and not target.is_empty() and item.get("kind", "") == "model" \
+		and (flying() or not ui.panel_open())
+	if not show:
+		if _model_ghost:
+			_model_ghost.visible = false
+		return
+	var key := "%s@%d" % [item.file, FileAccess.get_modified_time(BBModel.DIR + item.file)]
+	if key != _model_ghost_key:
+		_model_ghost_key = key
+		if _model_ghost:
+			_model_ghost.queue_free()
+			_model_ghost = null
+		var m := BBModel.load_model(BBModel.DIR + item.file)
+		if m == null or m.mesh == null:
+			return
+		if _ghost_shader == null:
+			_ghost_shader = Shader.new()
+			_ghost_shader.code = GHOST_SHADER
+		var mi := MeshInstance3D.new()
+		mi.mesh = m.mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		for k in m.mesh.get_surface_count():
+			var src := m.mesh.surface_get_material(k)
+			var gm := ShaderMaterial.new()
+			gm.shader = _ghost_shader
+			if src is ShaderMaterial:
+				gm.set_shader_parameter("albedo_tex", (src as ShaderMaterial).get_shader_parameter("albedo_tex"))
+			mi.set_surface_override_material(k, gm)
+		_model_ghost = Node3D.new()
+		_model_ghost.add_child(mi)
+		add_child(_model_ghost)
+	if _model_ghost == null:
+		return
+	var scale_by: float = item.get("template", {}).get("scale", 1.0)
+	_model_ghost.transform = Transform3D(Basis(Vector3.UP, deg_to_rad(_facing_yaw())).scaled(Vector3.ONE * scale_by),
+		_object_spot(item, target))
+	_model_ghost.visible = true
 
 
 func _line_box_instance(color: Color) -> MeshInstance3D:
@@ -492,29 +623,44 @@ func _set_line_box(mi: MeshInstance3D, b: AABB) -> void:
 
 # =========================================================================== building
 
-## The cells a block item fills when used on target `t` (bottom first; [] if there is no room).
+## The cells of the 1 m block that holds cell c: the layers of that metre of height (blocks sit on whole
+## metres, like the ground), or only c itself in half block mode.
+func block_cells(c: Vector3i) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var per := maxi(1, roundi(1.0 / data.cell_h))
+	if half or per == 1:
+		out.append(c)
+		return out
+	var base := c.y - posmod(roundi(data.origin.y / data.cell_h) + c.y, per)
+	for k in per:
+		out.append(Vector3i(c.x, base + k, c.z))
+	return out
+
+
+## The cells a block item fills when used on target `t` (bottom first; [] if there is no room): the free
+## layers of the 1 m block in front of what you look at (a half block below or above stays, the rest is
+## filled up), one layer in half block mode. A ramp is always one layer (the lowest free one).
 func _cells_for(item: Dictionary, t: Dictionary) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	if t.is_empty():
 		return out
-	var n: int = EditorItems.BLOCK_LAYERS[item.kind]
-	var base: Vector3i = t.place
-	if t.type == "cell" and t.place.y < t.cell.y:   # under a ceiling: hang down from it
-		base.y -= n - 1
-	for k in n:
-		var c := base + Vector3i(0, k, 0)
-		if data.is_solid(c.x, c.y, c.z):
-			return [] if k == 0 else out
-		out.append(c)
+	var c: Vector3i = t.place
+	if data.is_solid(c.x, c.y, c.z):
+		return out   # no room (e.g. the block placed a moment ago, before its collision exists)
+	for b in block_cells(c):
+		if not data.is_solid(b.x, b.y, b.z):
+			out.append(b)
+			if item.kind == "ramp":
+				break
 	return out
 
 
-## Uses `item` on target `t`: puts the block / slab / ramp in the cell(s) in front of what you look at, or
+## Uses `item` on target `t`: puts the block / ramp in the cell(s) in front of what you look at, or
 ## the object or model onto it. Returns whether something was placed.
 func place(item: Dictionary, t: Dictionary) -> bool:
 	if item.is_empty() or t.is_empty():
 		return false
-	if item.kind in ["block", "slab", "ramp"]:
+	if item.kind in ["block", "ramp"]:
 		var shape := ramp_facing() if item.kind == "ramp" else "block"
 		var ch := data.tile_char(item.surface, shape)
 		if ch == "":
@@ -602,47 +748,157 @@ func ramp_facing() -> String:
 
 ## Rectangle / box mode: the first click sets a corner, the second (same button) fills or empties.
 func region_click(action: String, t: Dictionary) -> void:
-	if t.is_empty():
+	if mode == "ramp" and action == "erase":
+		ui.toast("The ramp tool builds: switch the eraser off (E), or use box mode to erase")
 		return
 	if corner.is_empty() or corner.action != action:
+		if t.is_empty():
+			return
 		var item: Dictionary = hotbar[slot]
-		if action == "place" and (item.is_empty() or not item.kind in ["block", "slab", "ramp"]):
-			ui.toast("Rectangles and boxes are for blocks, slabs and ramps")
+		if action == "place" and (item.is_empty() or not item.kind in ["block", "ramp"]):
+			ui.toast("Rectangles, boxes and ramps are built from blocks or ramps: hold one")
 			return
 		corner = {"action": action, "cell": t.place if action == "place" else t.cell, "normal": _axis(t.normal)}
 		return
+	if mode == "ramp":
+		var cells := ramp_cells(corner.cell, t)
+		corner = {}
+		build_ramp(cells)
+		return
 	var r := region(t)
+	if r.is_empty():
+		return
+	if mode == "box" and not corner.has("base"):   # the ground area is set: now the height
+		corner.base = r
+		corner.pillar = data.cell_center(corner.far.x, corner.far.y, corner.far.z)
+		return
 	var action_was: String = corner.action
 	corner = {}
-	if not r.is_empty():
-		fill_region(r[0], r[1], action_was)
+	fill_region(r[0], r[1], action_was)
 
 
 ## The cells between the first corner and target `t`: [lo, hi] (inclusive), [] if nothing is aimed at.
 ## A rectangle stays in the plane of the face the first click was on (floor, ceiling or wall); placed
-## on a floor with blocks it is as thick as a block.
+## on a floor with blocks it is as thick as a block. A box: first a flat ground area (like a rectangle
+## on the floor), then its height follows where you look (up or down) at the second corner.
 func region(t: Dictionary) -> Array:
-	if corner.is_empty() or t.is_empty():
+	if corner.is_empty():
 		return []
+	if mode == "ramp":   # the box around the ramp it would build
+		var cells := ramp_cells(corner.cell, t)
+		if cells.is_empty():
+			return []
+		var lo: Vector3i = cells.keys()[0]
+		var hi: Vector3i = lo
+		for c: Vector3i in cells:
+			lo = Vector3i(mini(lo.x, c.x), mini(lo.y, c.y), mini(lo.z, c.z))
+			hi = Vector3i(maxi(hi.x, c.x), maxi(hi.y, c.y), maxi(hi.z, c.z))
+		return [lo, hi]
 	var a: Vector3i = corner.cell
+	if corner.has("base"):
+		var lo: Vector3i = corner.base[0]
+		var hi: Vector3i = corner.base[1]
+		var p: Vector3 = corner.pillar
+		var cy := clampi(data.cell_at(Vector3(p.x, _aim_height(p), p.z)).y, a.y - 200, a.y + 200)
+		lo.y = mini(lo.y, cy)
+		hi.y = maxi(hi.y, cy)
+		return _whole_blocks(lo, hi)
+	if t.is_empty():
+		return []
 	var b: Vector3i = t.place if corner.action == "place" else t.cell
 	var n: Vector3i = corner.normal
-	if mode == "rectangle":
-		if n.x != 0:
-			b.x = a.x
-		elif n.z != 0:
-			b.z = a.z
-		else:
-			b.y = a.y
+	if mode == "box":
+		b.y = a.y
+	elif n.x != 0:
+		b.x = a.x
+	elif n.z != 0:
+		b.z = a.z
+	else:
+		b.y = a.y
+	corner.far = b
 	var lo := Vector3i(mini(a.x, b.x), mini(a.y, b.y), mini(a.z, b.z))
 	var hi := Vector3i(maxi(a.x, b.x), maxi(a.y, b.y), maxi(a.z, b.z))
-	if mode == "rectangle" and n.y != 0 and corner.action == "place":
-		var layers: int = EditorItems.BLOCK_LAYERS.get(hotbar[slot].get("kind", ""), 1)
-		if n.y > 0:
-			hi.y = lo.y + layers - 1
-		else:
-			lo.y = hi.y - (layers - 1)
+	return _whole_blocks(lo, hi)
+
+
+## Ramp mode: the cells of a ramp from `a` (the first click: where it starts, at the bottom) toward target
+## `t` (cell -> shape: "block" for the solid part under the slope, ramp_n/e/s/w for the slope). It rises
+## one layer (0.5 m) per metre toward the second click and is as wide as the two clicks span across.
+## Second click higher up (on a wall top): the ramp ends right at it, you walk onto the top. Second click
+## at the same height or lower: the ramp runs that far.
+func ramp_cells(a: Vector3i, t: Dictionary) -> Dictionary:
+	var out := {}
+	if t.is_empty():
+		return out
+	var b: Vector3i = t.place
+	var d := Vector2i(b.x - a.x, b.z - a.z)
+	var dir: Vector3i
+	if d == Vector2i.ZERO:   # straight above / below the start: the way you look
+		var f := -camera.global_transform.basis.z
+		dir = Vector3i(signi(roundi(signf(f.x))), 0, 0) if absf(f.x) > absf(f.z) else Vector3i(0, 0, signi(roundi(signf(f.z))))
+	elif absi(d.x) >= absi(d.y):
+		dir = Vector3i(signi(d.x), 0, 0)
+	else:
+		dir = Vector3i(0, 0, signi(d.y))
+	var shape: String = {Vector3i(1, 0, 0): "ramp_e", Vector3i(-1, 0, 0): "ramp_w",
+		Vector3i(0, 0, -1): "ramp_n", Vector3i(0, 0, 1): "ramp_s"}[dir]
+	var across_x := dir.z != 0   # the width runs along x when the ramp runs along z
+	var w0 := mini(a.x, b.x) if across_x else mini(a.z, b.z)
+	var w1 := maxi(a.x, b.x) if across_x else maxi(a.z, b.z)
+	var columns := []   # [cell on the run line, the layer of its slope cell]
+	if b.y > a.y:
+		var rise := mini(b.y - a.y, 200)
+		for k in range(1, rise + 1):
+			columns.append([b - dir * k, b.y - k])
+	else:
+		var run := absi(d.x) if dir.x != 0 else absi(d.y)
+		for i in mini(run + 1, 200):
+			columns.append([a + dir * i, a.y + i])
+	for col in columns:
+		var base: Vector3i = col[0]
+		var top: int = col[1]
+		for w in range(w0, w1 + 1):
+			var c := Vector3i(w, 0, base.z) if across_x else Vector3i(base.x, 0, w)
+			for y in range(mini(a.y, top), top):
+				out[Vector3i(c.x, y, c.z)] = "block"
+			out[Vector3i(c.x, top, c.z)] = shape
+	return out
+
+
+## Builds ramp_cells' result from the held block / ramp's surface. One undo step.
+func build_ramp(cells: Dictionary) -> void:
+	var item: Dictionary = hotbar[slot]
+	if cells.is_empty() or item.is_empty() or not item.kind in ["block", "ramp"]:
+		return
+	if cells.size() > MAX_FILL:
+		ui.toast("Too big: %d cells" % cells.size())
+		return
+	var changes := {}
+	for c: Vector3i in cells:
+		var ch := data.tile_char(item.surface, cells[c])
+		if ch == "":
+			return
+		changes[c] = ch
+	set_cells(changes)
+	ui.toast("Ramp: %d cells" % changes.size())
+
+
+## lo..hi grown to whole 1 m blocks in height (not in half block mode).
+func _whole_blocks(lo: Vector3i, hi: Vector3i) -> Array:
+	lo.y = block_cells(lo)[0].y
+	hi.y = block_cells(hi)[-1].y
 	return [lo, hi]
+
+
+## The height you look at on the vertical line through `p`: the point of that line nearest the view ray.
+func _aim_height(p: Vector3) -> float:
+	var o := camera.global_position
+	var d := -camera.global_transform.basis.z
+	var w := o - p
+	var denom := 1.0 - d.y * d.y
+	if denom < 0.0001:   # looking straight up / down
+		return p.y
+	return p.y + (w.y - d.y * d.dot(w)) / denom
 
 
 ## Fills cells lo..hi with the held block (ramps turned the way you look), or empties them and removes
@@ -655,7 +911,7 @@ func fill_region(lo: Vector3i, hi: Vector3i, action: String) -> void:
 	var changes := {}
 	if action == "place":
 		var item: Dictionary = hotbar[slot]
-		if item.is_empty() or not item.kind in ["block", "slab", "ramp"]:
+		if item.is_empty() or not item.kind in ["block", "ramp"]:
 			return
 		var ch := data.tile_char(item.surface, ramp_facing() if item.kind == "ramp" else "block")
 		if ch == "":
@@ -690,10 +946,15 @@ func fill_region(lo: Vector3i, hi: Vector3i, action: String) -> void:
 
 
 func break_target(t: Dictionary) -> void:
+	t = live(t)
 	if t.is_empty():
 		return
 	if t.type == "cell":
-		set_cells({t.cell: LevelData.AIR})
+		var changes := {}
+		for c in block_cells(t.cell):   # the whole 1 m block (half block mode: the one layer)
+			if data.is_solid(c.x, c.y, c.z):
+				changes[c] = LevelData.AIR
+		set_cells(changes)
 	else:
 		remove_object(t.index)
 
@@ -701,6 +962,7 @@ func break_target(t: Dictionary) -> void:
 ## Middle click: what you look at goes into your hand (the slot that already has it, else the current one).
 ## Objects keep their settings (a model's scale, a pad's launch ...).
 func pick(t: Dictionary) -> void:
+	t = live(t)
 	if t.is_empty():
 		return
 	var item: Dictionary
@@ -734,6 +996,7 @@ func pick(t: Dictionary) -> void:
 
 ## R: turns ramps and objects (models, spawns, dummies, teleporters, signs) by `deg`.
 func rotate_target(t: Dictionary, deg: float) -> void:
+	t = live(t)
 	if t.is_empty():
 		return
 	if t.type == "cell":
@@ -838,8 +1101,17 @@ func change_object(i: int, apply: Callable) -> void:
 	_objects_changed(before)
 
 
+var merge_undo := 0   # while > 0 (a number field being dragged): changes with that number are one undo step
+
+
 func _objects_changed(before: Array) -> void:
-	_push({"t": "objects", "before": before, "after": data.objects.duplicate(true)})
+	var after := data.objects.duplicate(true)
+	var last: Dictionary = _undo[-1] if not _undo.is_empty() else {}
+	if merge_undo > 0 and last.get("merge", 0) == merge_undo and _redo.is_empty():
+		last.after = after   # the same drag: keep the first "before"
+		dirty = true
+	else:
+		_push({"t": "objects", "before": before, "after": after, "merge": merge_undo})
 	_rebuild_objects()
 
 
@@ -925,6 +1197,7 @@ func _restore(s: Array) -> void:
 # =========================================================================== objects in the scene
 
 func _rebuild_objects() -> void:
+	target = {}   # an object index may point elsewhere now; aimed again next physics frame
 	builder.build_objects()
 	builder.preview_objects()
 	_model_bodies.clear()

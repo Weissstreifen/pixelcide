@@ -16,7 +16,7 @@ const SECTIONS := [
 	["move", "Movement"],
 	["jump", "Jump & Air"],
 	["duck", "Crouch / Duck"],
-	["parkour", "Slide / Mantle"],
+	["parkour", "Slide"],
 	["camera", "Camera"],
 	["char", "Character Sprite"],
 	["grenade", "Grenade"],
@@ -117,7 +117,7 @@ func _define_all() -> void:
 	d("duck.air_tuck", true, 0, 0, 0, "Crouching in air tucks the feet up (duck jump). Off = shrinks from top like ground crouch")
 	d("duck.camera_lerp", 14.0, 1, 60, 1, "Camera height smoothing when crouching")
 
-	# --- Parkour: slide / mantle
+	# --- Parkour: slide
 	d("parkour.slide_enabled", true, 0, 0, 0, "Crouching at speed on ground starts a slide")
 	d("parkour.slide_min_speed", 6.0, 0, 20, 0.1, "Minimum horizontal speed to start a slide")
 	d("parkour.slide_boost", 0.5, 0, 10, 0.1, "Speed added when the slide starts (only on a fresh duck press, not when landing with duck held)")
@@ -128,10 +128,6 @@ func _define_all() -> void:
 	d("parkour.slide_duration", 0.8, 0.1, 3, 0.05, "Max slide time")
 	d("parkour.slide_cooldown", 0.6, 0, 3, 0.05, "Time before the next slide boost")
 	d("parkour.wall_slide_gravity", 0.6, 0.1, 1, 0.05, "Gravity multiplier when falling while pressing into a wall")
-	d("parkour.mantle_enabled", true, 0, 0, 0, "Auto-climb ledges when pressing into them in air")
-	d("parkour.mantle_height", 0.9, 0, 3, 0.05, "Highest ledge (above feet) you can mantle")
-	d("parkour.mantle_speed", 6.5, 1, 20, 0.1, "Upward speed of the mantle pop")
-	d("parkour.mantle_forward", 2.0, 0, 15, 0.1, "Horizontal speed after a mantle (low = mantling is easy but slow)")
 
 	# --- Camera
 	d("camera.fov", 95.0, 60, 130, 1, "Field of view")

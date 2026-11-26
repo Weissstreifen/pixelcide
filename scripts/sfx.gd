@@ -140,7 +140,6 @@ func _build() -> void:
 	_streams["throw"] = _wav(_noise(0.12, 0.3, 0.2))
 	_streams["pad"] = _wav(_sweep(180, 900, 0.25, 0.3, true))
 	_streams["slide"] = _wav(_noise(0.3, 0.1, 0.25))
-	_streams["mantle"] = _wav(_noise(0.08, 0.2, 0.25))
 	_streams["bounce"] = _wav(_sweep(420, 300, 0.04, 0.2, true))
 	_streams["hurt"] = _wav(_sweep(220, 110, 0.12, 0.3, true))
 	_build_announcer()
